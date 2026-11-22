@@ -107,7 +107,8 @@ export function InvoiceDocument({ clinic, inv, patient }: { clinic: ClinicProfil
   const label = { paid: 'PAID', partial: 'PART PAID', unpaid: 'UNPAID', void: 'VOID' }[inv.paymentStatus];
   return (
     <article className="paper relative text-[10.5pt]" aria-label="Invoice">
-      <Letterhead clinic={clinic} title="Invoice" />
+      <Letterhead clinic={clinic} big />
+      <div className="keep mt-2 text-center text-[13pt] font-bold uppercase tracking-[0.35em]">Invoice</div>
       <div className="keep mt-3 grid grid-cols-1 gap-x-6 gap-y-2 print:grid-cols-2 sm:grid-cols-2">
         <Cell k="Invoice No.:" v={<b>{inv.invoiceNo}</b>} /><Cell k="Date:" v={fdate(inv.date)} />
         <Cell k="Patient:" v={patient.name} /><Cell k="Patient ID:" v={patient.patientId} />
@@ -137,7 +138,7 @@ export function InvoiceDocument({ clinic, inv, patient }: { clinic: ClinicProfil
       {inv.notes && <p className="keep mt-3 whitespace-pre-wrap text-[10pt]"><b>Notes:</b> {inv.notes}</p>}
       <div className="keep mt-10">
         <div className="flex justify-end"><div className="w-[68mm] max-w-full text-center text-[10pt]"><div className="h-[14mm] border-b border-black" /><div className="mt-1 font-semibold">Authorised Signatory</div><div className="text-[9pt]">{clinic.name}</div></div></div>
-        <Footer clinic={clinic} />
+        <Footer clinic={clinic} rich />
       </div>
       {inv.status === 'void' && <div aria-hidden="true" className="pointer-events-none absolute inset-0 flex items-center justify-center"><span className="-rotate-[24deg] border-[6px] border-black/25 px-8 py-2 font-display text-[64pt] font-bold tracking-widest text-black/20">VOID</span></div>}
     </article>
