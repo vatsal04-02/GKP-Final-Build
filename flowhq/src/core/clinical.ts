@@ -71,6 +71,19 @@ export interface StaffMonth {
 export interface StaffMarkInput { staffKey: string; date: string; status: StaffStatus | null; notes?: string; editPassword?: string }
 export interface StaffMember { key: string; name: string }
 
+// ---- invoices and prescriptions on WhatsApp (private link, sent by n8n through W12)
+export const LINK_DAYS = 30;
+export type DocType = 'invoice' | 'prescription';
+export interface DocumentStatus {
+  enabled: boolean; canSwitch: boolean;                              // the clinic-wide switch; only an admin turns it
+  patientId: string; consent: boolean; phone: string;                // phone: masked
+  blocker: string;                                                   // why it cannot be sent to this patient ('' = it can)
+  paused: boolean; quietHours: boolean; linkLive: boolean;
+  last: { status: 'pending' | 'sent' | 'failed' | 'cancelled'; error: string; sentAt: string | null; createdAt: string | null; createdBy: string; revoked: boolean } | null;
+}
+export interface DocumentOutboxItem { link_id: string; clinic: string; phone: string; template: string; template_params: { name: string; clinic_name: string; link: string }; message_text: string }
+export type SharedDocument = { clinic: ClinicProfile; patient: Pick<Patient, 'name' | 'patientId' | 'age' | 'sex' | 'phone'> } & ({ type: 'invoice'; invoice: Invoice } | { type: 'prescription'; prescription: Prescription });
+
 // ---- clinic expenses: a register that is only ever added to. A wrong entry is cancelled (it stays, struck through), never edited or deleted.
 export const MAX_SIGNATURE_BYTES = 200 * 1024;
 export interface Expense {

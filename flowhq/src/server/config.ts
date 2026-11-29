@@ -15,6 +15,7 @@ export interface Config {
   secureCookies: boolean;
   usersFile: string;
   usersJson: string;
+  publicUrl: string;   // the address private document links are made on
   sessionsFile: string;
   google: { clientId: string; clientSecret: string; redirectUri: string } | null;   // "Continue with Google"; null = off
   trustProxy: boolean;
@@ -55,6 +56,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     google: !demo && env.FLOWHQ_GOOGLE_CLIENT_ID && env.FLOWHQ_GOOGLE_CLIENT_SECRET && env.FLOWHQ_PUBLIC_URL
       ? { clientId: env.FLOWHQ_GOOGLE_CLIENT_ID.trim(), clientSecret: env.FLOWHQ_GOOGLE_CLIENT_SECRET.trim(), redirectUri: `${env.FLOWHQ_PUBLIC_URL.trim().replace(/\/+$/, '')}/api/auth/google/callback` }
       : null,
+    publicUrl: (env.FLOWHQ_PUBLIC_URL || (demo ? `http://localhost:${Number(env.PORT || 8787)}` : '')).trim().replace(/\/+$/, ''),
     trustProxy: !/^(0|false|no|off)$/i.test(env.FLOWHQ_TRUST_PROXY || ''),   // default true: production runs behind Caddy. Set false if FLOW HQ is ever reachable without a proxy.
     auditOutboxDir: env.FLOWHQ_AUDIT_OUTBOX_DIR || path.resolve('config/audit-outbox'),   // on the persistent flowhq_config volume
     paymentFilesDir: env.FLOWHQ_PAYMENT_FILES_DIR || path.resolve('config/payment-files'),   // patient payment screenshots: on the persistent flowhq_config volume, never under a public path

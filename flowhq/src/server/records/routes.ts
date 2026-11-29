@@ -5,6 +5,7 @@ import { MAX_SIGNATURE_BYTES, PAYMENT_METHODS, PATIENT_STATUSES, SEXES, STAFF_ST
 import type { Ctx, WorkspaceBackend } from '../adapters/types';
 import { bad } from './ids';
 import type { Actor, RecordsService, Scope, StaffPerson } from './service';
+import type { DocumentSender } from './share';
 
 // A FLOW HQ login that can open this workspace (the app supplies them; this module never sees password hashes).
 export interface TeamLogin { email: string; name: string; clinician?: string }
@@ -44,6 +45,22 @@ export function recordsRoutes(opts: RecordsRouteOptions = {}) {
   const clean = <T extends Record<string, unknown>>(o: T) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, v === '' && /On$/.test(k) ? null : v])) as T;
 
   r.get('/clinic', (c) => c.json(svc(c).clinic()));
+
+  // ---- invoices / prescriptions on WhatsApp
+  const docs = (c: Context<E>): DocumentSender => { const x = c.get('backend').documents?.(); if (!x) throw bad('documents_unavailable', 'Sending on WhatsApp is not set up for this workspace yet', 404); return x; };
+  // a freshly created document is queued; a failure here never fails the save (the screen shows what happened and offers "Send")
+  const autoSend = async (c: Context<E>, type: 'invoice' | 'prescription', no: string) => {
+    try { await c.get('backend').documents?.()?.autoQueue(type, no, who(c)); } catch (e) { console.error(`FLOW HQ: ${type} ${no} was saved but not queued for WhatsApp: ${(e as Error).message}`); }
+  };
+  const docType = z.enum(['invoice', 'prescription']);
+  const docRef = (c: Context<E>) => ({ type: docType.parse(c.req.param('type')), no: c.req.param('no')! });
+  r.get('/documents/settings', async (c) => c.json({ enabled: await docs(c).enabled(), canSwitch: c.get('ctx').viewer.role === 'admin' }));
+  r.put('/documents/settings', async (c) => { const b = z.object({ enabled: z.boolean() }).parse(await c.req.json()); await docs(c).setEnabled(b.enabled, who(c)); return c.json({ ok: true }); });
+  r.get('/documents/consent/:patientId', async (c) => c.json({ agreed: await docs(c).consent(c.req.param('patientId')) }));
+  r.put('/documents/consent/:patientId', async (c) => { const b = z.object({ agreed: z.boolean() }).parse(await c.req.json()); await docs(c).setConsent(c.req.param('patientId'), b.agreed, who(c)); return c.json({ ok: true }); });
+  r.get('/documents/:type/:no', async (c) => { const d = docRef(c); return c.json(await docs(c).status(d.type, d.no, who(c), doctorScope(c))); });
+  r.post('/documents/:type/:no/send', async (c) => { const d = docRef(c); await docs(c).sendNow(d.type, d.no, who(c), doctorScope(c)); return c.json(await docs(c).status(d.type, d.no, who(c), doctorScope(c))); });
+  r.post('/documents/:type/:no/stop', async (c) => { const d = docRef(c); await docs(c).stop(d.type, d.no, who(c), doctorScope(c)); return c.json(await docs(c).status(d.type, d.no, who(c), doctorScope(c))); });
   r.get('/clinic-summary', async (c) => { const sc = scope(c); return c.json(await svc(c).doctorSummary(Number(c.req.query('days') || 7), sc, !sc.only && c.get('ctx').viewer.role === 'admin')); });
 
   r.get('/patients', async (c) => c.json(await svc(c).listPatients({ q: c.req.query('q'), status: c.req.query('status') || undefined, followUp: c.req.query('followUp') === '1', owing: c.req.query('owing') === '1', from: c.req.query('from') || undefined, to: c.req.query('to') || undefined,
@@ -61,7 +78,11 @@ export function recordsRoutes(opts: RecordsRouteOptions = {}) {
   });
 
   r.get('/prescriptions', async (c) => c.json(await svc(c).listPrescriptions({ patientId: c.req.query('patient') || undefined, q: c.req.query('q') }, scope(c))));
-  r.post('/prescriptions', async (c) => c.json(await svc(c).savePrescription(clean(rxBody.parse(await c.req.json())) as never, who(c), doctorScope(c)), 201));
+  r.post('/prescriptions', async (c) => {
+    const rx = await svc(c).savePrescription(clean(rxBody.parse(await c.req.json())) as never, who(c), doctorScope(c));
+    if (rx.version === 1) await autoSend(c, 'prescription', rx.rxId);   // only a NEW prescription; editing one never sends by itself
+    return c.json(rx, 201);
+  });
   r.get('/prescriptions/suggestions', async (c) => c.json(await svc(c).prescriptionSuggestions(scope(c))));   // before :id; no patient data in it
   r.get('/prescriptions/:id', async (c) => c.json(found(await svc(c).getPrescription(c.req.param('id'), scope(c)))));
   r.put('/prescriptions/:id', async (c) => c.json(await svc(c).savePrescription(clean({ ...rxBody.parse(await c.req.json()), rxId: c.req.param('id') }) as never, who(c), doctorScope(c))));
@@ -89,6 +110,7 @@ export function recordsRoutes(opts: RecordsRouteOptions = {}) {
     if (doctorOf(c) || !body.doctor?.trim()) delete body.doctor;
     else { const hit = svc(c).clinic().clinicians.find((x) => x.name.trim().toLowerCase() === body.doctor!.trim().toLowerCase()); if (!hit) throw bad('unknown_doctor', 'Unknown doctor', 400); body.doctor = hit.name; }
     const out = await svc(c).createInvoice(body, who(c), doctorScope(c));
+    if (!out.duplicate) await autoSend(c, 'invoice', out.invoice.invoiceNo);
     return c.json(out, out.duplicate ? 200 : 201);
   });
   r.get('/invoices/:no', async (c) => c.json(found(await svc(c).getInvoice(c.req.param('no'), scope(c)))));

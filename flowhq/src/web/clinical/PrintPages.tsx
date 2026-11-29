@@ -16,7 +16,7 @@ import { useClinic } from './common';
 // One sheet of paper: if the content is taller than an A4 page (less the 10mm print margins), shrink it just enough to fit on ONE page.
 const PAGE_MM = 268;   // 297mm - 2 x 10mm margins = 277mm of paper, less a little slack. A normal prescription is shorter than this and is NOT shrunk; only a long one is shrunk, just enough to fit
 const SHEET_W_MM = 190;   // the width the sheet is laid out at when printed (A4 less the margins)
-function useFitOnePage(wrap: React.RefObject<HTMLDivElement>, on: boolean) {
+export function useFitOnePage(wrap: React.RefObject<HTMLDivElement>, on: boolean) {
   useEffect(() => {
     if (!on) return;
     const mm = (px: number) => px * 25.4 / 96;

@@ -12,6 +12,7 @@ import { Page, StickyBar } from '../components/layout/Shell';
 import { AddButton, Badge, Button, Card, CardHeader, Input, Select, Textarea } from '../components/ui/primitives';
 import { EmptyState, ErrorState, SkeletonRows, useToast } from '../components/ui/feedback';
 import { Field, PatientPicker, errText, fdate, useClinic, useDebounced, useToday, useUnsavedGuard } from './common';
+import { DocumentWhatsApp } from './DocumentWhatsApp';
 import { DoctorFilter, useDoctorFilter } from './DoctorFilter';
 import { PatientForm } from './Register';
 import { COMMON_CONDITIONS } from './conditions';
@@ -224,6 +225,7 @@ function Editor({ rxId }: { rxId: string }) {
         </Card>
 
         <div className="space-y-4">
+          {!isNew && saved.data && <DocumentWhatsApp type="prescription" no={rxId} />}
           <Card>
             <CardHeader title="Clinical photographs" subtitle="Optional · JPEG or PNG, up to 5 MB each" icon={<ImagePlus className="h-4 w-4" />} />
             <div className="space-y-3 p-5 pt-3">

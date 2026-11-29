@@ -350,6 +350,13 @@ mistaken for a registered patient. No n8n workflow reads or writes these tables,
 - One month at a time, with its total, **Print register** (A4, with signatures) and **Download CSV**.
 - Make `Expenses` read-only for front desk in Grist (the recipe at the end of `grist/clinic-records-schema.md`), so nobody can change a row behind the app. The data is inside the clinic's Grist document, so `scripts/backup.sh` includes it.
 
+**Invoices and prescriptions on WhatsApp (optional).** When an invoice or a **new** prescription is saved, the patient gets a WhatsApp message with a private link to view it and save it as a PDF. `provision-records` creates the two tables, `Document_Consent` and `Document_Links`.
+- **Every patient is included.** It sends when the clinic switch is on (off by default; an admin turns it on once, from any invoice's WhatsApp box), the patient has a valid mobile number and has not opted out. Staff can untick one patient (at registration or in that box) if they say no. Meta requires that patients know the clinic will message them: tell them at registration.
+- FLOW HQ sends nothing itself. n8n group **W17** (workflow 4H) asks `/api/booking/documents/outbox` every minute and sends through **W12** with the approved templates `invoice_ready` / `prescription_ready`. The n8n service token needs the `documents:send` scope.
+- Not sent between 21:00 and 08:00 IST (it goes after 08:00), nor while a person has taken over that patient's chat. `TEST_MODE` redirects to the test phone. A message that cannot go out within 24 hours is given up, never sent late.
+- Once per document automatically. **Send again** and **Switch off link** are on the invoice / prescription. Editing a prescription does not resend; the link always shows the latest version.
+- The link is signed with the server's session secret, needs no sign-in, and expires after 30 days: **anyone who has it can open it until then**. Changing `FLOWHQ_SESSION_SECRET` ends all links.
+
 **Rules the app enforces (on the server, not just in the screen)**
 - Ids are stable text (`GK-P-000001`, `RX-000001`, `GK-2026-000001`, `PAY-000001`), generated under a lock and checked after the write. Row numbers are never ids.
 - Money is integer paise. `Total = Subtotal − Discount + Tax`; `Balance = Total − payments`. Overpayment, negative or fractional quantities, and a discount above the subtotal are refused.

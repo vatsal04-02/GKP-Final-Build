@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { GristClient, memoryGrist, type GristRecord } from '../src/server/grist';
 import { RecordsService, sniffImage, type Actor, type ClinicConfig } from '../src/server/records/service';
-import { ALL_RECORD_COLUMNS, EXPENSES, RECORD_COLUMNS, RECORD_TABLE_NAMES, STAFF_ATT, STAFF_COLUMNS, STAFF_MEMBERS, STAFF_SETTINGS, STAFF_TABLE_NAMES, colNames } from '../src/server/records/schema';
+import { ALL_RECORD_COLUMNS, DOCUMENT_TABLE_NAMES, EXPENSES, RECORD_COLUMNS, RECORD_TABLE_NAMES, STAFF_ATT, STAFF_COLUMNS, STAFF_MEMBERS, STAFF_SETTINGS, STAFF_TABLE_NAMES, colNames } from '../src/server/records/schema';
 import type { InvoiceInput, PrescriptionInput } from '../src/core/clinical';
 
 const NOW = Date.UTC(2026, 9, 7, 6, 30);          // 2026-10-07 12:00 IST (a Wednesday)
@@ -42,7 +42,7 @@ describe('schema doc and code agree', () => {
       for (const [c] of STAFF_COLUMNS[t]) expect(section!, `${t}.${c}`).toMatch(new RegExp(`\\b${c}\\b`));
       expect((RECORD_TABLE_NAMES as string[]).includes(t)).toBe(false);   // otherwise every clinical page would vanish in a clinic that has not created it
     }
-    expect(Object.keys(ALL_RECORD_COLUMNS).sort()).toEqual([...RECORD_TABLE_NAMES, ...STAFF_TABLE_NAMES, EXPENSES].sort());
+    expect(Object.keys(ALL_RECORD_COLUMNS).sort()).toEqual([...RECORD_TABLE_NAMES, ...STAFF_TABLE_NAMES, EXPENSES, ...DOCUMENT_TABLE_NAMES].sort());
     // the clock times were removed: nothing in code or doc asks for them any more
     expect(STAFF_COLUMNS[STAFF_ATT].map(([n]) => n)).not.toContain('Check_In');
   });

@@ -33,15 +33,19 @@ describe('only /api/booking/* is exempt from the cookie and CSRF checks', () => 
     const routes = fx.app.routes.filter((r) => r.method !== 'ALL' && r.path.startsWith('/api/') && !/\/\*$/.test(r.path));
     expect(routes.length).toBeGreaterThan(40);   // not an empty loop
     const open = ['/api/health', '/api/auth/login', '/api/auth/logout', '/api/auth/providers', '/api/auth/google', '/api/auth/google/callback'];   // the sign-in door itself (google-login.test.ts)
+    // a patient's private document link: open without a sign-in on purpose; the signed token is the only key (tests/documents.test.ts). Exactly these, GET only.
+    const signedLink = ['/api/public/documents/:ws/:token', '/api/public/documents/:ws/:token/images/:imageId'];
+    expect(routes.filter((r) => r.path.startsWith('/api/public/')).map((r) => `${r.method} ${r.path}`).sort()).toEqual(signedLink.map((x) => `GET ${x}`));
     let booking = 0; let staff = 0;
     for (const r of routes) {
       if (open.includes(r.path)) continue;
+      if (signedLink.includes(r.path)) { const bad = await raw(fill(r.path)); expect(bad.status, r.path).toBe(404); expect(bad.json.error.code).toBe('link_unavailable'); continue; }
       const p = fill(r.path); const isBooking = r.path.startsWith('/api/booking/');
       const res = await raw(p, { method: r.method, ...(r.method === 'GET' ? {} : { body: '{}', headers: { 'content-type': 'application/json' } }) });
       if (isBooking) { booking++; expect(res.status, `${r.method} ${r.path}`).toBe(401); expect(res.json.error.code).toBe('unauthorized'); }
       else { staff++; expect([401, 403], `${r.method} ${r.path}`).toContain(res.status); expect(['signed_out', 'csrf']).toContain(res.json.error.code); }
     }
-    expect(booking).toBe(16); expect(staff).toBeGreaterThan(30);
+    expect(booking).toBe(18); expect(staff).toBeGreaterThan(30);
   });
   it('an unknown path under /api/booking needs the token too (it never reveals what exists)', async () => {
     expect((await raw('/api/booking/nope')).status).toBe(401); expect((await raw('/api/booking/')).status).toBe(401);
@@ -56,7 +60,7 @@ describe('scopes are enforced on every booking route', () => {
     for (const [method, p, body] of calls) { const r = await fx.api(p, { method, token: none.token, ...(body ? { body } : {}) }); expect(r.status, `${method} ${p}`).toBe(403); expect(r.json.error.code).toBe('forbidden'); }
     expect(fx.doc.Appointments).toHaveLength(0);
   });
-  it('the set of scopes is exactly the six booking scopes plus the two payment scopes the contract documents', () => { expect([...SCOPES]).toEqual(['config:read', 'availability:read', 'appointments:read', 'appointments:create', 'appointments:update', 'appointments:cancel', 'payments:read', 'payments:write']); });
+  it('the set of scopes is exactly the six booking scopes, the two payment scopes and the one for sending documents', () => { expect([...SCOPES]).toEqual(['config:read', 'availability:read', 'appointments:read', 'appointments:create', 'appointments:update', 'appointments:cancel', 'payments:read', 'payments:write', 'documents:send']); });
 });
 
 describe('the service token never reaches the browser', () => {

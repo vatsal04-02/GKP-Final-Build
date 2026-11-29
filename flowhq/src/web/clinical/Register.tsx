@@ -220,12 +220,23 @@ export function PatientForm({ open, onClose, onSaved, patient }: { open: boolean
   const [dups, setDups] = useState<Array<{ patientId: string; name: string; phone: string }>>([]);
   const [err, setErr] = useState<{ field?: string; text: string } | null>(null);
   const [seen, setSeen] = useState(open);
-  if (open !== seen) { setSeen(open); if (open) { setF(init); setDups([]); setErr(null); } }
+  // invoices and prescriptions go to every patient's WhatsApp unless unticked here. Shown only where sending is set up.
+  const waOn = useQuery({ queryKey: ['wa-settings', ws.id], queryFn: () => api<{ enabled: boolean }>(wsPath(ws.id, '/documents/settings')), enabled: open, retry: false });
+  const waNow = useQuery({ queryKey: ['wa-consent', ws.id, patient?.patientId], queryFn: () => api<{ agreed: boolean }>(wsPath(ws.id, `/documents/consent/${patient!.patientId}`)), enabled: open && !!patient && !!waOn.data, retry: false });
+  const [waTick, setWaTick] = useState<boolean | null>(null);   // null: not touched
+  if (open !== seen) { setSeen(open); if (open) { setF(init); setDups([]); setErr(null); setWaTick(null); } }
   const set = <K extends keyof typeof blank>(k: K, v: (typeof blank)[K]) => setF((x) => ({ ...x, [k]: v }));
   const save = useMutation({
     mutationFn: (confirmDuplicate: boolean) => {
       const body = { name: f.name, phone: f.phone, age: f.age, sex: f.sex, address: f.address, referredBy: f.referredBy, occupation: f.occupation, mainComplaint: f.mainComplaint, registeredOn: f.registeredOn || null, status: f.status, followUpOn: f.followUpOn || null, notes: f.notes, ...(confirmDuplicate ? { confirmDuplicate: true } : {}) };
-      return patient ? api<PatientRow>(wsPath(ws.id, `/patients/${patient.patientId}`), { method: 'PATCH', body }) : api<PatientRow>(wsPath(ws.id, '/patients'), { method: 'POST', body });
+      const saved = patient ? api<PatientRow>(wsPath(ws.id, `/patients/${patient.patientId}`), { method: 'PATCH', body }) : api<PatientRow>(wsPath(ws.id, '/patients'), { method: 'POST', body });
+      return saved.then(async (p) => {
+        if (waTick !== null) {
+          try { await api(wsPath(ws.id, `/documents/consent/${p.patientId}`), { method: 'PUT', body: { agreed: waTick } }); void qc.invalidateQueries({ queryKey: ['wa-consent', ws.id] }); }
+          catch (e) { toast('bad', `Saved, but the WhatsApp choice was not: ${errText(e)}`); }
+        }
+        return p;
+      });
     },
     onSuccess: (p) => { qc.invalidateQueries({ queryKey: ['register', ws.id] }); qc.invalidateQueries({ queryKey: ['patient', ws.id] }); toast('ok', patient ? 'Patient details saved' : `Patient registered as ${p.patientId}`); onSaved(p); },
     onError: (e) => {
@@ -242,6 +253,12 @@ export function PatientForm({ open, onClose, onSaved, patient }: { open: boolean
           <Field label="Mobile number" error={err?.field === 'phone' ? err.text : undefined} hint="10-digit Indian mobile"><Input value={f.phone} onChange={(e) => set('phone', e.target.value)} inputMode="tel" autoComplete="tel" maxLength={30} /></Field>
           <div className="grid grid-cols-2 gap-3"><Field label="Age"><Input value={f.age} onChange={(e) => set('age', e.target.value)} maxLength={20} inputMode="numeric" /></Field>
             <Field label="Sex"><Select value={f.sex} onChange={(e) => set('sex', e.target.value as Patient['sex'])}><option value="">—</option>{SEXES.map((s) => <option key={s}>{s}</option>)}</Select></Field></div>
+          {waOn.data && (
+            <label className="flex items-start gap-2.5 py-1 text-[13px] sm:col-span-2">
+              <input type="checkbox" className="mt-0.5 h-5 w-5 shrink-0 accent-[#0E7A6D]" checked={waTick ?? waNow.data?.agreed ?? true} onChange={(e) => setWaTick(e.target.checked)} />
+              <span>Send invoices and prescriptions to this WhatsApp number</span>
+            </label>
+          )}
           <Field label="Address" className="sm:col-span-2"><Input value={f.address} onChange={(e) => set('address', e.target.value)} maxLength={400} /></Field>
           <Field label="Referred by (doctor)"><Input value={f.referredBy} onChange={(e) => set('referredBy', e.target.value)} maxLength={120} /></Field>
           <Field label="Occupation"><Input value={f.occupation} onChange={(e) => set('occupation', e.target.value)} maxLength={120} /></Field>

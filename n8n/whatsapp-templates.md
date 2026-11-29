@@ -32,6 +32,13 @@ Create them in **WhatsApp Manager > Message templates > Create template**:
 | `weekly_owner_report` | W9 (owner, optional) | Utility | 1 clinic_name (Demo Physio), 2 week (05 Oct 2026 to 11 Oct 2026), 3 summary (5 new leads (2 booked), 3 visits completed, 1 no-show, 2 cancelled, 2 AI hand-offs, 2 waiting for a person), 4 action (Call the 1 lead that is still New today.; empty becomes "see the full report in Grist") |
 | `followup_reminder` | W15 (patient, the day before a follow-up date) | Utility (likely) | 1 name (Asha), 2 clinic_name (Geeta Krishna Physiotherapy Centre), 3 date (15 Oct 2026), 4 booking_link (https://cal.com/..., from Settings > booking_link) |
 
+| `invoice_ready` | W17 (patient, a new invoice; workflow 4H) | Utility | 1 name (Asha), 2 clinic_name (Geeta Krishna Physiotherapy Centre), 3 link (https://app.example/d/...) |
+| `prescription_ready` | W17 (patient, a new prescription; workflow 4H) | Utility | 1 name, 2 clinic_name, 3 link |
+
+Body texts for these two (language **English**, `en`):
+- **invoice_ready**: Hello {{1}}, your invoice from {{2}} is ready. You can view or download it here: {{3}} Thank you.
+- **prescription_ready**: Hello {{1}}, your prescription from {{2}} is ready. You can view or download it here: {{3}} Please reply to this message if you have any questions.
+
 ## Suggested body texts
 
 - **booking_confirmation**: Hi {{1}}, your {{2}} at {{3}} is confirmed for {{4}} at {{5}}. Reply to this message if you need to change it.

@@ -9,7 +9,7 @@ import type { BookingActor, BookingService } from './service';
 import type { PaymentService } from '../payments/service';
 import { registerTokenPaymentRoutes } from '../payments/routes';
 
-export interface BookingRouteDeps { tokens: TokenStore; service: (workspace: string) => Promise<BookingService | null>; payments?: (workspace: string) => Promise<PaymentService | null>; now?: () => number; clientKey: (c: Context) => string }
+export interface BookingRouteDeps { tokens: TokenStore; service: (workspace: string) => Promise<BookingService | null>; payments?: (workspace: string) => Promise<PaymentService | null>; documents?: (workspace: string) => Promise<{ outbox: () => Promise<unknown[]>; mark: (id: string, ok: boolean, error: string) => Promise<void> } | null>; now?: () => number; clientKey: (c: Context) => string }
 type E = { Variables: { tok: ServiceToken; svc: BookingService } };
 const DATE = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'must be YYYY-MM-DD');
 const createBody = z.object({
@@ -46,6 +46,16 @@ export function bookingRoutes(d: BookingRouteDeps) {
 
   const payments = async (c: Context<E>) => { const p = d.payments ? await d.payments(c.get('tok').workspace) : null; if (!p) throw bad('payments_unavailable', 'Payments are not set up for this clinic', 503); return p; };
   r.get('/config', async (c) => { const base = await need(c, 'config:read').config(); const p = d.payments ? await d.payments(c.get('tok').workspace) : null; return c.json(p ? { ...base, ...(await p.config().catch(() => ({}))) } : base); });
+
+  // invoices / prescriptions waiting to go out on WhatsApp (n8n group W17 asks every minute and reports back)
+  const documents = async (c: Context<E>) => { need(c, 'documents:send'); const x = d.documents ? await d.documents(c.get('tok').workspace) : null; if (!x) throw bad('documents_unavailable', 'Document sending is not set up for this clinic', 503); return x; };
+  r.get('/documents/outbox', async (c) => c.json({ items: await (await documents(c)).outbox() }));
+  r.post('/documents/:id/sent', async (c) => {
+    const x = await documents(c);
+    const b = z.object({ ok: z.boolean(), error: z.string().max(600).optional() }).strict().parse(await json(c));
+    await x.mark(c.req.param('id'), b.ok, b.error || '');
+    return c.json({ ok: true });
+  });
 
   r.get('/availability', async (c) => {
     const svc = need(c, 'availability:read');

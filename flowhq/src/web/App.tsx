@@ -9,7 +9,7 @@ import { WorkspaceProvider, type Me } from './lib/workspace';
 import { Shell } from './components/layout/Shell';
 import { ErrorState, Skeleton } from './components/ui/feedback';
 import { Login } from './pages/Login';
-import { CLINICAL_PAGES, PRINT_PAGES } from './clinical/routes';
+import { CLINICAL_PAGES, PRINT_PAGES, PUBLIC_PAGES } from './clinical/routes';
 
 const Dashboard = lazy(() => import('./pages/Dashboard'));
 const Inbox = lazy(() => import('./pages/Inbox'));
@@ -94,6 +94,7 @@ export function App() {
   return (
     <Routes>
       <Route path="/login" element={<Login />} />
+      {PUBLIC_PAGES.map((p) => <Route key={p.path} path={p.path} element={<Suspense fallback={<Splash />}>{p.el}</Suspense>} />)}
       <Route path="/w/:wsId/*" element={<WorkspaceRoot />} />
       <Route path="*" element={<Home />} />
     </Routes>

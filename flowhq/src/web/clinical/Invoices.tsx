@@ -13,6 +13,7 @@ import { Page, StickyBar } from '../components/layout/Shell';
 import { AddButton, Button, Card, CardHeader, Input, Segmented, Select, Textarea } from '../components/ui/primitives';
 import { EmptyState, ErrorState, Modal, SkeletonRows, useToast } from '../components/ui/feedback';
 import { Field, PatientPicker, PaymentBadge, errText, fdate, newKey, rs, useClinic, useDebounced, useToday, useUnsavedGuard } from './common';
+import { DocumentWhatsApp } from './DocumentWhatsApp';
 import { DoctorFilter, useDoctorFilter } from './DoctorFilter';
 import Collections from './Collections';
 
@@ -258,6 +259,7 @@ function Detail({ no }: { no: string }) {
             <div className="flex justify-between text-fg-2"><dt>Paid</dt><dd className="num">{rs(i.paidPaise)}</dd></div>
             <div className={cn('flex justify-between font-medium', i.balancePaise > 0 && 'text-bad')}><dt>Balance due</dt><dd className="num">{rs(i.balancePaise)}</dd></div>
           </dl></Card>
+          {i.status === 'issued' && <DocumentWhatsApp type="invoice" no={i.invoiceNo} />}
           <Card><CardHeader title="Payments" />
             <div className="px-5 py-3">{i.payments.length ? <ul className="divide-y divide-line/60 text-[13px]">{i.payments.map((p) => (
               <li key={p.paymentId} className={cn('flex items-start justify-between gap-2 py-2', p.voided && 'text-muted')}>

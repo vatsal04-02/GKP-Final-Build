@@ -13,6 +13,8 @@ F4_ID=F4fPayments0001                         # the 4F candidate = 4E + UPI paym
 F4_FILE=n8n/final/workflows/FlowHQ_Clinic_Automation_production_candidate4f.json
 G4_ID=F4gLeadQr0000001                        # the 4G candidate = 4F + per-doctor QR and enquiry payment requests (n8n/final/tools/patch-4g-lead-qr.js)
 G4_FILE=n8n/final/workflows/FlowHQ_Clinic_Automation_production_candidate4g.json
+H4_ID=F4hDocuments0001                        # the 4H candidate = 4G + invoices and prescriptions on WhatsApp (n8n/final/tools/patch-4h-documents.js)
+H4_FILE=n8n/final/workflows/FlowHQ_Clinic_Automation_production_candidate4h.json
 CLINIC=demo-clinic                          # Clinic_Slug of the production clinic in the Agency Registry
 TOKEN_ID=n8n-whatsapp
 SECRETS="$HOME/.4d-secrets"                  # mode 700; secrets live here only for the duration of the cutover, then are shredded

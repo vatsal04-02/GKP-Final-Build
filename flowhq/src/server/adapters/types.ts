@@ -6,6 +6,7 @@ import type {
 } from '../../core/domain';
 
 import type { RecordsService } from '../records/service';
+import type { DocumentSender } from '../records/share';
 import type { StaffBooking } from '../booking/staff-service';
 import type { PaymentService } from '../payments/service';
 export type Role = 'admin' | 'staff';
@@ -55,7 +56,9 @@ export interface WorkspaceBackend {
   knowledge(ctx: Ctx): Promise<KnowledgeItem[]>;
   saveKnowledge(item: Partial<KnowledgeItem> & { id?: string }, ctx: Ctx): Promise<KnowledgeItem>;
   // Clinic records (patients, prescriptions, invoices, visits): present only when the backend has the Clinic Records tables
+  probeRecords?(): Promise<void>;   // look (again) for the optional tables
   records?(): RecordsService | null;
+  documents?(): DocumentSender | null;   // invoices / prescriptions on WhatsApp (src/server/records/share): needs its two optional tables
   // Appointment booking (the one service that creates / moves / cancels appointments). Works against the clinic's Grist doc; fails closed if its tables are missing.
   booking?(): StaffBooking | null;
   payments?(): PaymentService | null;   // UPI payment requests / screenshot review for this workspace (src/server/payments)

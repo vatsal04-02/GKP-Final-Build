@@ -7,6 +7,7 @@ const Prescriptions = lazy(() => import('./Prescriptions'));
 const Invoices = lazy(() => import('./Invoices'));
 const Attendance = lazy(() => import('./Attendance'));
 const StaffAttendance = lazy(() => import('./StaffAttendance'));
+const SharedDocument = lazy(() => import('./SharedDocument'));
 const Expenses = lazy(() => import('./Expenses'));
 const Schedule = lazy(() => import('./Schedule'));
 const PaymentManagement = lazy(() => import('./PaymentManagement'));
@@ -14,6 +15,9 @@ const PrintPrescription = lazy(() => import('./PrintPages').then((m) => ({ defau
 const PrintInvoice = lazy(() => import('./PrintPages').then((m) => ({ default: m.PrintInvoice })));
 const PrintCollections = lazy(() => import('./PrintPages').then((m) => ({ default: m.PrintCollections })));
 const PrintExpenses = lazy(() => import('./PrintPages').then((m) => ({ default: m.PrintExpenses })));
+
+// opened without signing in: the signed link in the address is the only key
+export const PUBLIC_PAGES: Array<{ path: string; el: ReactElement }> = [{ path: '/d/:wsId/:token', el: <SharedDocument /> }];
 
 export const CLINICAL_PAGES: Array<{ module: ModuleKey; path: string; el: ReactElement }> = [
   { module: 'patients', path: 'patients/:patientId?', el: <Register /> },

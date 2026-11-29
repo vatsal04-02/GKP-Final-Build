@@ -28,6 +28,7 @@ export interface AppDeps {
   sessionVersions?: SessionVersions;     // "sign out of all devices"; absent = kept in memory only
   now?: () => number;
   trustProxy?: boolean;         // behind the reverse proxy (default): rate limits use the address the proxy appended to X-Forwarded-For. false = no proxy in front: use the socket address.
+  publicUrl?: string;           // the address patients open private document links on (FLOWHQ_PUBLIC_URL). Empty = nothing is sent.
   bookingTokens?: TokenStore;   // service tokens for /api/booking (n8n). None configured = every call there is refused (401).
 }
 type Env = { Variables: { user: UserRecord; backend: WorkspaceBackend; ctx: Ctx } };
@@ -69,12 +70,36 @@ export function createApp(d: AppDeps) {
     return c.json({ ok: h.ok, backend: d.adapter.label, detail: h.ok ? h.detail : 'backend not reachable', demo: d.demo, audit_outbox: h.ok ? h.audit ?? null : null }, h.ok ? 200 : 503);
   });
 
+  // ---------------------------------------------------------------- a patient's private document link: no sign-in, the signed token is the only key
+  const opens = new Map<string, { n: number; first: number }>();
+  const publicDocs = async (c: Context<Env>) => {
+    const key = clientKey(c, trustProxy); const t = now(); const hit = opens.get(key);
+    if (hit && t - hit.first < 600000) { if (++hit.n > 120) throw new BackendError(429, 'rate_limited', 'Too many requests. Please wait a few minutes.'); } else opens.set(key, { n: 1, first: t });
+    if (opens.size > 5000) opens.clear();
+    const backend = await d.adapter.workspace(c.req.param('ws')!);
+    await backend?.probeRecords?.();
+    const docs = backend?.documents?.();
+    if (!docs) throw new BackendError(404, 'link_unavailable', 'This link is not valid any more. Please ask the clinic to send it again.');
+    c.header('X-Robots-Tag', 'noindex, nofollow');
+    return docs;
+  };
+  app.get('/api/public/documents/:ws/:token', async (c) => c.json(await (await publicDocs(c)).view(signer(c.req.param('ws')), c.req.param('token'))));
+  app.get('/api/public/documents/:ws/:token/images/:imageId', async (c) => {
+    const img = await (await publicDocs(c)).viewImage(signer(c.req.param('ws')), c.req.param('token'), c.req.param('imageId'));
+    if (!img) throw new BackendError(404, 'not_found', 'Not found');
+    return c.body(img.bytes as unknown as ArrayBuffer, 200, { 'Content-Type': img.mime, 'Content-Disposition': 'inline; filename="photo"' });
+  });
+
   // ---------------------------------------------------------------- booking service API (token auth, mounted BEFORE the session check below)
-  app.route('/api/booking', bookingRoutes({ tokens: d.bookingTokens || ({ verify: () => null } as unknown as TokenStore), service: async (slug) => (await d.adapter.workspace(slug))?.booking?.() ?? null, payments: async (slug) => (await d.adapter.workspace(slug))?.payments?.() ?? null, now, clientKey: (c) => clientKey(c, trustProxy) }));
+  app.route('/api/booking', bookingRoutes({ tokens: d.bookingTokens || ({ verify: () => null } as unknown as TokenStore), service: async (slug) => (await d.adapter.workspace(slug))?.booking?.() ?? null, documents: async (slug) => {
+    const backend = await d.adapter.workspace(slug); await backend?.probeRecords?.(); const docs = backend?.documents?.();
+    return docs ? { outbox: () => docs.outbox(signer(slug)), mark: (id: string, ok: boolean, error: string) => docs.markSent(id, ok, error) } : null;
+  }, payments: async (slug) => (await d.adapter.workspace(slug))?.payments?.() ?? null, now, clientKey: (c) => clientKey(c, trustProxy) }));
 
   // ---------------------------------------------------------------- session
   const versions = d.sessionVersions || new SessionVersions(null);
   const startSession = (c: Context, u: UserRecord) => setCookie(c, COOKIE, signSession(u.email, d.sessionSecret, now(), versions.get(u.email)), { httpOnly: true, sameSite: 'Lax', secure: d.secureCookies, path: '/', maxAge: SESSION_DAYS * 86400 });
+  const signer = (workspace: string) => ({ secret: d.sessionSecret, workspace, publicUrl: d.publicUrl || '' });
   const PUBLIC = ['/api/health', '/api/auth/login', '/api/auth/logout', '/api/auth/providers', '/api/auth/google', '/api/auth/google/callback'];
 
   // what the sign-in page needs to know: is Google offered, and is this device already signed in
@@ -116,7 +141,7 @@ export function createApp(d: AppDeps) {
   app.post('/api/auth/logout', (c) => { deleteCookie(c, COOKIE, { path: '/' }); return c.json({ ok: true }); });
 
   app.use('/api/*', async (c, next) => {
-    if (PUBLIC.includes(c.req.path)) return next();
+    if (PUBLIC.includes(c.req.path) || c.req.path.startsWith('/api/public/')) return next();
     const s = readSession(getCookie(c, COOKIE), d.sessionSecret, now());
     const u = s ? d.users.find((x) => x.email === s.email) : undefined;
     if (!s || !u || s.version !== versions.get(u.email)) return err(c, 401, 'signed_out', 'Please sign in');

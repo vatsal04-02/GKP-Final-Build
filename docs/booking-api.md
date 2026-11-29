@@ -94,6 +94,12 @@ Moves the **same** booking (same reference) to the new slot, atomically: the new
 `{ "patient_phone": "9876543210", "reason": "optional" }` -> `200 {"appointment": {...status:"Cancelled"}, "already_cancelled": false}`. The row is kept (nothing is ever deleted); the slot becomes bookable again.
 `409 not_cancellable` (completed / no-show / already started), `409 cancel_too_late` (policy `cancel_min_notice_minutes`, default 0 = no limit; staff are exempt). **Still works while AI booking is off.**
 
+### `GET /documents/outbox`  (scope `documents:send`)
+Invoices and prescriptions waiting to go to the patient's WhatsApp (n8n group W17, every minute): `{ items: [{ link_id, clinic, phone, template, template_params: { name, clinic_name, link }, message_text }] }`. Empty while the clinic switch is off and between 21:00 and 08:00 IST. FLOW HQ has already applied the patient's agreement, opt-out and chat-pause rules.
+
+### `POST /documents/{link_id}/sent`  (scope `documents:send`)
+`{ ok, error? }`: what W12 did. `ok: true` is final. Five failures give up.
+
 ## Statuses
 `Pending confirmation`, `Confirmed`, `Checked in`, `Completed`, `Cancelled`, `No-show`. AI-created bookings are `Confirmed` (call create only after the patient confirmed). Internally the existing `Appointments.Status` column is unchanged (Booked / Rescheduled / Cancelled / Completed / No-show) so W4-W9 keep working; the six statuses are derived (see `grist/booking-schema.md`).
 
