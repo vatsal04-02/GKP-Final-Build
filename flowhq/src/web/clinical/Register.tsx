@@ -8,7 +8,7 @@ import { api, ApiError, ws as wsPath } from '../lib/api';
 import { useWs } from '../lib/workspace';
 import { cn } from '../lib/cn';
 import { Page } from '../components/layout/Shell';
-import { AddButton, Avatar, Badge, Button, Card, Input, Segmented, Select, Textarea } from '../components/ui/primitives';
+import { Facts, AddButton, Avatar, Badge, Button, Card, Input, Segmented, Select, Textarea } from '../components/ui/primitives';
 import { Drawer, EmptyState, ErrorState, Modal, Sheet, SkeletonRows, useToast } from '../components/ui/feedback';
 import { initials } from '../lib/format';
 import { Field, PaymentBadge, errText, fdate, rs, useDebounced, useToday } from './common';
@@ -280,7 +280,6 @@ function Profile({ id }: { id: string }) {
   if (q.isLoading) return <div className="p-5"><SkeletonRows rows={6} /></div>;
   if (q.error || !q.data) return <ErrorState error={q.error || new Error('Not found')} retry={() => q.refetch()} />;
   const { patient: p, prescriptions, invoices, payments, visits } = q.data;
-  const row = (k: string, v: string) => <div><dt className="text-[12.5px] text-muted">{k}</dt><dd className="mt-0.5 text-[13.5px]">{v || '—'}</dd></div>;
   return (
     <div className="p-4 sm:p-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -288,11 +287,15 @@ function Profile({ id }: { id: string }) {
         <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto"><Button size="sm" className="max-sm:order-3 max-sm:col-span-2" onClick={() => setEditing(true)}>Edit details</Button><Link to={`/w/${ws.id}/prescriptions/new?patient=${p.patientId}`} className="contents"><Button size="sm" variant="primary">New prescription</Button></Link><Link to={`/w/${ws.id}/invoices/new?patient=${p.patientId}`} className="contents"><Button size="sm" variant="primary">New invoice</Button></Link></div>
       </div>
       <div className="mt-4 grid grid-cols-3 gap-2.5">
-        {([['Billed', p.billedPaise, ''], ['Paid', p.paidPaise, ''], ['Balance due', p.outstandingPaise, p.outstandingPaise > 0 ? 'text-bad' : '']] as const).map(([k, v, c]) => <Card key={k} className="px-3.5 py-3"><div className="text-[12.5px] text-muted">{k}</div><div className={cn('num mt-1 text-lg font-semibold', c)}>{rs(v)}</div></Card>)}
+        {([['Billed', p.billedPaise, ''], ['Paid', p.paidPaise, ''], ['Balance due', p.outstandingPaise, p.outstandingPaise > 0 ? 'text-bad' : '']] as const).map(([k, v, c]) => <Card key={k} className="min-w-0 px-2.5 py-3 sm:px-3.5"><div className="text-[12.5px] text-muted">{k}</div><div className={cn('num mt-1 break-words text-[15.5px] font-semibold sm:text-lg', c)}>{rs(v)}</div></Card>)}
       </div>
-      <div className="mt-5"><Segmented value={tab} onChange={setTab} options={[{ value: 'overview', label: 'Details' }, { value: 'rx', label: 'Prescriptions', count: prescriptions.length }, { value: 'billing', label: 'Invoices & payments', count: invoices.length }, { value: 'visits', label: 'Attendance', count: visits.length }]} /></div>
+      <div className="mt-5"><Segmented fill value={tab} onChange={setTab} options={[{ value: 'overview', label: 'Details' }, { value: 'rx', label: <><span className="sm:hidden">Rx</span><span className="max-sm:hidden">Prescriptions</span></>, count: prescriptions.length }, { value: 'billing', label: <><span className="sm:hidden">Invoices</span><span className="max-sm:hidden">Invoices &amp; payments</span></>, count: invoices.length }, { value: 'visits', label: 'Attendance', count: visits.length }]} /></div>
       <div className="mt-4">
-        {tab === 'overview' && <dl className="grid gap-x-6 gap-y-3.5 sm:grid-cols-2">{row('Age / sex', [p.age, p.sex].filter(Boolean).join(' · '))}{row('Status', p.status)}{row('Address', p.address)}{row('Referred by', p.referredBy)}{row('Occupation', p.occupation)}{row('Registered', fdate(p.registeredOn))}{row('Disorder / complaint', p.mainComplaint)}{row('Latest visit', fdate(p.latestVisit))}{row('Next follow-up', fdate(p.followUpOn))}{row('Notes', p.notes)}</dl>}
+        {tab === 'overview' && <Facts groups={[   // phone: grouped, treatment first; `order` keeps the two-column order on wider screens
+          { title: 'Treatment', items: [{ k: 'Disorder / complaint', v: p.mainComplaint, order: 7 }, { k: 'Notes', v: p.notes, order: 10 }, { k: 'Status', v: p.status, order: 2 }] },
+          { title: 'Visits', items: [{ k: 'Next follow-up', v: fdate(p.followUpOn), order: 9 }, { k: 'Latest visit', v: fdate(p.latestVisit), order: 8 }, { k: 'Registered', v: fdate(p.registeredOn), order: 6 }] },
+          { title: 'Personal', items: [{ k: 'Age / sex', v: [p.age, p.sex].filter(Boolean).join(' · '), order: 1 }, { k: 'Address', v: p.address, order: 3 }, { k: 'Occupation', v: p.occupation, order: 5 }, { k: 'Referred by', v: p.referredBy, order: 4 }] },
+        ]} />}
         {tab === 'rx' && (prescriptions.length ? <ul className="divide-y divide-line/70 rounded-xl border border-line">{prescriptions.map((r) => <li key={r.rxId}><Link to={`/w/${ws.id}/prescriptions/${r.rxId}`} className="flex items-center justify-between gap-3 px-3.5 py-2.5 hover:bg-surface-2"><span><span className="font-medium">{r.rxId}</span> · {fdate(r.rxDate)}<span className="block text-[12.5px] text-muted">{r.diagnosis || 'No diagnosis recorded'}</span></span><span className="text-[12px] text-muted">{r.images.length ? `${r.images.length} photo${r.images.length > 1 ? 's' : ''} · ` : ''}v{r.version}</span></Link></li>)}</ul> : <p className="text-sm text-fg-2">No prescriptions yet.</p>)}
         {tab === 'billing' && (invoices.length ? (
           <div className="space-y-4">
@@ -301,7 +304,7 @@ function Profile({ id }: { id: string }) {
           </div>) : <p className="text-sm text-fg-2">No invoices yet.</p>)}
         {tab === 'visits' && (
           <div>
-            <div className="mb-3 flex flex-wrap items-center gap-2 text-[13px]"><span className="text-fg-2">Today ({fdate(today)}):</span>{(['Attended', 'Missed', 'Cancelled'] as const).map((s) => <Button key={s} size="sm" disabled={mark.isPending} onClick={() => mark.mutate(s)}>{s}</Button>)}</div>
+            <div className="mb-3 grid grid-cols-3 gap-2 text-[13px] sm:flex sm:flex-wrap sm:items-center"><span className="col-span-3 text-fg-2">Today ({fdate(today)}):</span>{(['Attended', 'Missed', 'Cancelled'] as const).map((s) => <Button key={s} size="sm" disabled={mark.isPending} onClick={() => mark.mutate(s)}>{s}</Button>)}</div>
             {visits.length ? <ul className="divide-y divide-line/70 rounded-xl border border-line">{visits.map((v) => <li key={v.date} className="flex items-center justify-between px-3.5 py-2 text-[13px]"><span>{fdate(v.date)}{v.notes ? <span className="text-muted"> · {v.notes}</span> : null}</span><span className={MARK[v.status].cls}>{MARK[v.status].glyph} {v.status}</span></li>)}</ul> : <p className="text-sm text-fg-2">No visits recorded.</p>}
             <p className="mt-2 text-[12px] text-muted">The Attendance page shows the whole week, Monday to Sunday.</p>
           </div>

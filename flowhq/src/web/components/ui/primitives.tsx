@@ -134,6 +134,32 @@ export function Progress({ value, tone = 'blue', className }: { value: number; t
   return <div className={cn('h-1.5 w-full overflow-hidden rounded-full bg-surface-2', className)}><div className={cn('h-full rounded-full transition-[width] duration-500', c)} style={{ width: `${Math.max(0, Math.min(100, value))}%` }} /></div>;
 }
 
+// Label and value pairs of one record. On a phone: grouped cards, the label on the left and its value on the right (long text sits under its
+// label), so the record reads at a glance instead of as one long column. From a tablet up: a plain two-column grid, ordered by `order`.
+export interface Fact { k: string; v: ReactNode; order?: number; long?: boolean }
+export function Facts({ groups, strong }: { groups: Array<{ title: string; items: Fact[] }>; strong?: boolean }) {
+  return (
+    <div className="max-sm:space-y-4 sm:grid sm:grid-cols-2 sm:gap-x-6 sm:gap-y-3.5">
+      {groups.map((g) => (
+        <section key={g.title} aria-label={g.title} className="sm:contents">
+          <h4 className="label mb-1.5 px-1 sm:hidden">{g.title}</h4>
+          <dl className="max-sm:divide-y max-sm:divide-line max-sm:overflow-hidden max-sm:rounded-2xl max-sm:border max-sm:border-line max-sm:bg-surface sm:contents">
+            {g.items.map((x) => {
+              const long = x.long || (typeof x.v === 'string' && x.v.length > 26);
+              return (
+                <div key={x.k} style={{ order: x.order }} className={cn('min-w-0 max-sm:px-3.5 max-sm:py-2.5', !long && 'max-sm:flex max-sm:items-baseline max-sm:justify-between max-sm:gap-4')}>
+                  <dt className="shrink-0 text-[12.5px] text-muted max-sm:text-[13px]">{x.k}</dt>
+                  <dd className={cn('mt-0.5 min-w-0 whitespace-pre-wrap break-words text-[13.5px] text-fg max-sm:text-[15px]', strong && 'sm:font-medium', !long && 'max-sm:mt-0 max-sm:text-right')}>{x.v || '—'}</dd>
+                </div>
+              );
+            })}
+          </dl>
+        </section>
+      ))}
+    </div>
+  );
+}
+
 // Numbers that glide to their new value (150-600 ms), respecting reduced motion.
 export function AnimatedNumber({ value, format }: { value: number; format: (n: number) => string }) {
   const [shown, setShown] = useState(value);

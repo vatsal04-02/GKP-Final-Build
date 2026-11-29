@@ -25,7 +25,7 @@ function Letterhead({ clinic, title, big }: { clinic: ClinicProfile; title?: str
       {clinic.clinicians.length > 0 && (
         <div className="mt-3 flex flex-wrap justify-between gap-x-6 gap-y-2 text-[9.5pt] leading-tight">
           {clinic.clinicians.map((c, i) => (
-            <div key={c.regNo || c.name} className={i % 2 ? 'text-right' : ''}>
+            <div key={c.regNo || c.name} className={i % 2 ? 'text-right [@media_screen_and_(max-width:640px)]:!text-left' : ''}>
               <div className="text-[11.5pt] font-bold">{c.name}{c.title ? ` ${c.title}` : ''}</div>
               <div>{c.qualifications}</div>
               {c.regNo && <div>Regd. No.: {c.regNo}</div>}

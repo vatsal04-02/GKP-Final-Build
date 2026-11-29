@@ -4,7 +4,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { CalendarClock, CheckCircle2, LogIn, XCircle, UserX } from 'lucide-react';
 import { api, ws as wsPath } from '../../lib/api';
 import { useWs } from '../../lib/workspace';
-import { Button, Textarea } from '../../components/ui/primitives';
+import { Button, Facts, Textarea } from '../../components/ui/primitives';
 import { Drawer, Skeleton, useToast } from '../../components/ui/feedback';
 import { Field, useToday } from '../common';
 import { SlotPicker } from './BookingDialog';
@@ -33,10 +33,11 @@ export function AppointmentDrawer({ reference, onClose }: { reference: string | 
       {q.isLoading || !a ? <div className="space-y-3 p-5"><Skeleton className="h-5 w-2/3" /><Skeleton className="h-4 w-1/2" /><Skeleton className="h-24 w-full" /></div> : (
         <div className="space-y-5 p-4 sm:p-5">
           <div className="flex flex-wrap items-center gap-2"><StatusBadge status={a.status} /><SourceBadge source={a.source} />{a.ai_created && <span className="text-[12px] text-muted">Made by the WhatsApp assistant</span>}</div>
-          <dl className="grid gap-x-6 gap-y-3.5 sm:grid-cols-2 text-[13.5px]">
-            {([['Reference', a.booking_reference], ['Doctor', a.doctor_name || '—'], ['Mobile', a.patient.phone || '—'], ['Register ID', a.patient.patient_id || 'Not linked'], ['Reason', a.reason || '—'], ['Service', a.service || '—'], ['Booked', when(a.created_at)], ['Last change', when(a.updated_at)]] as const).map(([k, v]) => (
-              <div key={k}><dt className="text-[12.5px] text-fg-2">{k}</dt><dd className="mt-0.5 break-words font-medium text-fg">{v}</dd></div>))}
-          </dl>
+          <Facts strong groups={[
+            { title: 'Appointment', items: [{ k: 'Doctor', v: a.doctor_name, order: 2 }, { k: 'Service', v: a.service, order: 6 }, { k: 'Reason', v: a.reason, order: 5 }] },
+            { title: 'Patient', items: [{ k: 'Mobile', v: a.patient.phone, order: 3 }, { k: 'Register ID', v: a.patient.patient_id || 'Not linked', order: 4 }] },
+            { title: 'Record', items: [{ k: 'Reference', v: a.booking_reference, order: 1 }, { k: 'Booked', v: when(a.created_at), order: 7 }, { k: 'Last change', v: when(a.updated_at), order: 8 }] },
+          ]} />
 
           {q.data?.reminder && (
             <section aria-label="Reminders" className="border-t border-line pt-4">
