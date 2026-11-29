@@ -1,6 +1,6 @@
 // The doctor's part of the dashboard: who is coming back, who was seen, what was prescribed, what is owed.
 // Shown only for workspaces that have the clinic records; every number comes from /clinic-summary (nothing is invented here).
-import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
+import { Fragment, useEffect, useState, type CSSProperties, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { ArrowRight, CheckCircle2, ClipboardList, FileText, UserCheck, Users, Wallet } from 'lucide-react';
@@ -17,8 +17,6 @@ import type { Invoice } from '@core/clinical';
 import { FollowUpList } from './FollowUpList';
 import { TodaysAppointments } from './TodaysAppointments';
 import { QuickActions } from './QuickActions';
-import { WhatsAppButton } from './WhatsAppButton';
-import { followUpMessage } from './whatsapp';
 import { PatientsToReview } from './PatientsToReview';
 import { dayOf, moneyNote, moneyState, type MoneyState } from './dashboardLogic';
 import { DoctorFilter, type DoctorFilterState } from './DoctorFilter';
@@ -163,80 +161,41 @@ function MoneyCard({ d, state, range, base, has }: { d: DoctorSummary; state: Mo
   );
 }
 
-const quiet = 'text-[12.5px] leading-snug text-[rgb(var(--side-fg))]';
-const cellLink = 'press flex h-full min-w-0 flex-col justify-center gap-1 px-5 py-4 transition-colors hover:bg-white/[0.06] focus-visible:!outline-offset-[-2px] lg:px-6';
-
-// The next appointment still to come today (same list, and the same cache, as the "Today's appointments" card).
-function NextAppointment({ base }: { base: string }) {
-  const { ws, f, t } = useWs();
-  const q = useQuery({ queryKey: ['bookings-today', ws.id], queryFn: () => api<Booking[]>(wsPath(ws.id, '/bookings?view=upcoming')), refetchInterval: 60000 });
-  const day = new Date().toLocaleDateString('en-CA', { timeZone: ws.timezone });
-  const mine = (q.data || []).filter((b) => dayOf(b.start, ws.timezone) === day && (b.status === 'scheduled' || b.status === 'rescheduled'));
-  const now = new Date().toISOString();
-  const next = mine.filter((b) => !b.needsOutcome && (b.start || '') >= now).sort((a, b) => ((a.start || '') < (b.start || '') ? -1 : 1))[0];
-  const waiting = mine.filter((b) => b.needsOutcome).length;
-  const head = 'font-display text-[19px] font-semibold leading-tight';
-  return (
-    <Link to={`${base}/bookings`} className={cellLink}>
-      {q.isLoading ? <span className={quiet}>Checking today's appointments…</span> : q.error ? <span className={quiet}>Appointments could not be loaded</span> : next ? (
-        <>
-          <span className={cn(head, 'break-words')}><span className="num">{time(f, next.start)}</span> <span className="max-sm:mt-0.5 max-sm:block max-sm:text-[15px]">{next.contactName || t('contact.singular')}</span></span>
-          <span className={cn(quiet, 'break-words')}>Next up{next.owner ? ` · ${next.owner}` : ''}</span>
-        </>
-      ) : (
-        <>
-          <span className={head}>No more today</span>
-          <span className={quiet}>{waiting ? `${waiting} still to be marked completed or no-show` : 'No appointment is waiting'}</span>
-        </>
-      )}
-    </Link>
-  );
+// Today in one line under the greeting: how many follow-ups are due, who is next, what has come in. Plain text with links; the lists
+// below carry the actions. Same queries (and cache) as the cards, so it never disagrees with them.
+export function TodayLine({ days, doc }: { days: string; doc: DoctorFilterState }) {
+  const { ws, f, t, has } = useWs();
+  const base = `/w/${ws.id}`;
+  const { d, state } = useSummary(days, doc);
+  const bk = useQuery({ queryKey: ['bookings-today', ws.id], queryFn: () => api<Booking[]>(wsPath(ws.id, '/bookings?view=upcoming')), refetchInterval: 60000, enabled: has('bookings') });
+  const parts: ReactNode[] = [];
+  const a = 'underline-offset-4 hover:underline';
+  if (d) {
+    const due = d.tiles.followUps.value;
+    const late = d.followUps.some((x) => x.overdueDays > 0);
+    parts.push(due > 0 ? <a href="#follow-ups" className={cn(a, 'font-semibold', late ? TEXT.bad : TEXT.warn)}>{due} follow-up{due === 1 ? '' : 's'} due</a> : <span>No follow-ups due</span>);
+  }
+  if (bk.data) {
+    const day = new Date().toLocaleDateString('en-CA', { timeZone: ws.timezone });
+    const now = new Date().toISOString();
+    const next = bk.data.filter((b) => dayOf(b.start, ws.timezone) === day && (b.status === 'scheduled' || b.status === 'rescheduled') && !b.needsOutcome && (b.start || '') >= now)
+      .sort((x, y) => ((x.start || '') < (y.start || '') ? -1 : 1))[0];
+    parts.push(<Link to={`${base}/bookings`} className={a}>{next ? <>next <span className="num">{time(f, next.start)}</span> {next.contactName || t('contact.singular')}</> : 'no more appointments today'}</Link>);
+  }
+  if (d && has('invoices')) {
+    const note = moneyNote(d.collectedTodayPaise, state);
+    if (note !== 'Not confirmed yet') parts.push(<Link to={`${base}/invoices`} className={a}>{note ? note.toLowerCase() : <><span className="num">{homeRs(d.collectedTodayPaise)}</span> collected today</>}</Link>);
+  }
+  return <span className="mt-1 block min-h-[1.5em] text-fg">{parts.map((p, i) => <Fragment key={i}>{i > 0 && <span className="text-muted"> · </span>}<span className="inline-block">{p}</span></Fragment>)}</span>;
 }
 
-// The top of the home screen: who to message, who is next, what has come in today.
-function Today({ d, base, has, state }: { d: DoctorSummary; base: string; has: (m: string) => boolean; state: MoneyState }) {
-  const due = d.tiles.followUps.value;
-  const next = d.followUps.find((f) => f.followUpOn <= d.today);
-  const callable = d.followUps.find((f) => f.followUpOn <= d.today && f.phone);
-  const bookings = has('bookings');
-  const collected = d.collectedTodayPaise;
-  const note = moneyNote(collected, state);
-  const collectedCell = (
-    <>
-      <span className={cn('leading-tight', note ? 'text-[15px] font-medium' : 'num-display text-[24px]')}>{note || <Count value={collected} format={homeRs} />}</span>
-      <span className={quiet}>Collected today</span>
-    </>
-  );
-  return (
-    <section aria-label="Today" className={cn('today-panel fhq-rise grid grid-cols-2', bookings ? 'lg:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)_minmax(0,0.7fr)]' : 'lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]')}>
-      <div className="col-span-2 flex min-w-0 flex-col justify-center gap-3.5 px-5 py-5 lg:col-span-1 lg:px-6">
-        {due > 0 ? (
-          <>
-            <div>
-              <h2 className="flex items-baseline gap-2.5">
-                <span className="num-display text-[52px] font-bold leading-[0.95]"><Count value={due} format={String} /></span>
-                <span className="text-[19px] font-semibold leading-tight">follow-up{due === 1 ? '' : 's'} due</span>
-              </h2>
-              {next && <p className="mt-2 text-[13.5px] leading-snug text-[rgb(var(--side-fg))]"><span className="font-semibold text-white">{next.name}</span> is first{next.overdueDays > 0 && <> · <span className="font-semibold text-[rgb(var(--side-alert))]">{next.overdueDays} day{next.overdueDays === 1 ? '' : 's'} overdue</span></>}</p>}
-            </div>
-            <div className="flex items-center gap-4">
-              {callable && <WhatsAppButton size="lg" className="max-sm:flex-1 !bg-white !text-blue-bright hover:!bg-sage" phone={callable.phone} name={callable.name} label="Message now" message={(clinic) => followUpMessage({ name: callable.name, clinic, followUpOn: callable.followUpOn, today: d.today })} />}
-              <a href="#follow-ups" className="press inline-flex items-center py-2 text-[13.5px] font-medium text-[rgb(var(--side-fg))] underline decoration-white/30 underline-offset-4 hover:text-white hover:decoration-white">See the list</a>
-            </div>
-          </>
-        ) : (
-          <div>
-            <h2 className="flex items-center gap-2.5 text-[24px] font-semibold"><CheckCircle2 className="h-6 w-6 text-[rgb(var(--side-ok))]" />All caught up</h2>
-            <p className="mt-1.5 text-[13.5px] text-[rgb(var(--side-fg))]">No follow-up is due today.</p>
-          </div>
-        )}
-      </div>
-      {bookings && <div className="min-w-0 border-t border-white/10 lg:border-l lg:border-t-0"><NextAppointment base={base} /></div>}
-      <div className={cn('min-w-0 border-t border-white/10 lg:border-l lg:border-t-0', bookings ? 'border-l' : 'col-span-2 lg:col-span-1')}>
-        {has('invoices') ? <Link to={`${base}/invoices`} className={cellLink}>{collectedCell}</Link> : <div className={cellLink}>{collectedCell}</div>}
-      </div>
-    </section>
-  );
+// The period's numbers, and whether a money zero is a real zero (same endpoint and doctor scope as the Invoices page).
+function useSummary(days: string, doc: DoctorFilterState) {
+  const { ws, has } = useWs();
+  const q = useQuery({ queryKey: ['clinic-summary', ws.id, days, doc.key], queryFn: () => api<DoctorSummary>(wsPath(ws.id, `/clinic-summary?days=${days}${doc.qs}`)), refetchInterval: 60000 });
+  const inv = useQuery({ queryKey: ['invoices-any', ws.id, doc.key], queryFn: () => api<Invoice[]>(wsPath(ws.id, `/invoices${doc.qs ? `?${doc.qs.slice(1)}` : ''}`)), enabled: has('invoices'), staleTime: 60000 });
+  const state: MoneyState = has('invoices') ? moneyState({ loading: inv.isLoading, error: inv.isError, count: inv.data ? inv.data.length : null }) : 'unknown';
+  return { q, d: q.data, state };
 }
 
 // 7 (or 30) daily bars, today highlighted; drawn with plain divs so it needs no chart library
@@ -270,11 +229,7 @@ function AttendanceBars({ data, today }: { data: DoctorSummary['attendance']; to
 
 export function DoctorOverview({ days, doc, rangeControl }: { days: string; doc: DoctorFilterState; rangeControl: ReactNode }) {
   const { ws, has } = useWs();
-  const q = useQuery({ queryKey: ['clinic-summary', ws.id, days, doc.key], queryFn: () => api<DoctorSummary>(wsPath(ws.id, `/clinic-summary?days=${days}${doc.qs}`)), refetchInterval: 60000 });
-  // Does this view have any invoices at all? Decides whether a money zero is a real zero (same endpoint and doctor scope as the Invoices page).
-  const inv = useQuery({ queryKey: ['invoices-any', ws.id, doc.key], queryFn: () => api<Invoice[]>(wsPath(ws.id, `/invoices${doc.qs ? `?${doc.qs.slice(1)}` : ''}`)), enabled: has('invoices'), staleTime: 60000 });
-  const state: MoneyState = has('invoices') ? moneyState({ loading: inv.isLoading, error: inv.isError, count: inv.data ? inv.data.length : null }) : 'unknown';
-  const d = q.data;
+  const { q, d, state } = useSummary(days, doc);
   const base = `/w/${ws.id}`;
   if (q.error) return <Card><ErrorState error={q.error} retry={() => q.refetch()} /></Card>;
   const range = days === '1' ? 'today' : `last ${days} days`;
@@ -292,11 +247,10 @@ export function DoctorOverview({ days, doc, rangeControl }: { days: string; doc:
   };
   return (
     <div className="flex flex-col gap-4 lg:gap-6">
-      <div className="max-lg:order-2"><QuickActions base={base} /></div>
-      <div className="max-lg:order-1">{!d ? <div className="today-panel h-[297px] animate-pulse lg:h-[170px]" aria-busy="true" aria-label="Loading today" /> : <Today d={d} base={base} has={has} state={state} />}</div>
+      <QuickActions base={base} />
 
       {/* what needs doing: follow-ups beside today's diary */}
-      <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-4 max-lg:order-3 lg:gap-6 xl:grid-cols-[minmax(0,1fr)_24rem] [&>*]:min-w-0">
+      <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-4 lg:gap-6 xl:grid-cols-[minmax(0,1fr)_24rem] [&>*]:min-w-0">
         <div id="follow-ups" className="scroll-mt-4"><FollowUpList d={d} base={base} hasPatients={has('patients')} /></div>
         <div className="space-y-4 lg:space-y-6 [&_h3+p]:whitespace-normal">
           {has('bookings') && <TodaysAppointments base={base} />}
@@ -304,7 +258,7 @@ export function DoctorOverview({ days, doc, rangeControl }: { days: string; doc:
         </div>
       </div>
 
-      <Card className="overflow-hidden max-lg:order-4">
+      <Card className="overflow-hidden">
         <div className="flex flex-col gap-2.5 px-4 py-3 lg:flex-row lg:items-center lg:justify-between lg:px-5">
           <h2 className="text-[15px] font-semibold">Clinic numbers</h2>
           <div className="flex min-w-0 flex-col gap-2">{rangeControl}<DoctorScope doc={doc} className="flex lg:hidden" /></div>
@@ -316,7 +270,7 @@ export function DoctorOverview({ days, doc, rangeControl }: { days: string; doc:
       </Card>
 
       {/* the record of the work: money and who came in on the right (first on a narrow screen), what was written and attendance on the left */}
-      <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-4 max-lg:order-5 lg:gap-6 xl:grid-cols-[minmax(0,1fr)_24rem] [&>*]:min-w-0">
+      <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-4 lg:gap-6 xl:grid-cols-[minmax(0,1fr)_24rem] [&>*]:min-w-0">
         <div className="space-y-4 lg:space-y-6">
           <Card>
             <CardHeader title="Recent prescriptions" subtitle={`Written ${period}`} icon={<FileText className="h-4 w-4" />}
@@ -365,7 +319,7 @@ export function DoctorOverview({ days, doc, rangeControl }: { days: string; doc:
       </div>
 
       {d?.byDoctor && d.byDoctor.length > 0 && (
-        <div className="max-lg:order-6">
+        <div>
           <Card>
             <CardHeader title="By doctor" subtitle={`Dues, collections and prescriptions ${period}`} icon={<Users className="h-4 w-4" />} />
             <div className="px-4 pb-3 pt-1 sm:px-5">

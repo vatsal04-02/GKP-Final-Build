@@ -29,8 +29,6 @@
   --side-2: 8 48 41;       /* #083029 */
   --side-fg: 226 238 232;  /* menu text */
   --side-muted: 134 170 158;
-  --side-alert: 255 190 170;  /* overdue, on the dark green (AA on both ends of the gradient) */
-  --side-ok: 160 226 188;     /* all clear, on the dark green */
   --ok: 22 133 74;
   --warn: 180 105 6;
   --bad: 200 38 38;
@@ -164,10 +162,8 @@ a, button, [role='tab'], summary, label { touch-action: manipulation; }
 }
 
 /* Dashboard motion: calm, transform/opacity only. The reduced-motion rule above switches all of it off. */
-@keyframes fhq-rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
 @keyframes fhq-grow { from { transform: scaleY(0); } to { transform: scaleY(1); } }
-.fhq-rise { animation: fhq-rise 0.22s cubic-bezier(0.2, 0.7, 0.2, 1) both; animation-delay: var(--d, 0ms); }
-.fhq-grow { transform-origin: bottom; animation: fhq-grow 0.35s cubic-bezier(0.2, 0.7, 0.2, 1) both; animation-delay: var(--d, 0ms); }
+.fhq-grow { transform-origin: bottom; animation: fhq-grow 0.35s cubic-bezier(0.2, 0.7, 0.2, 1) backwards; animation-delay: var(--d, 0ms); }
 
 /* ---------------------------------------------------------------------------------------------------------------------------------
    Motion system. Subtle on purpose: 150-300 ms, ease-out, transform and opacity only, nothing bounces. Every rule here is switched off by
@@ -191,15 +187,10 @@ a, button, [role='tab'], summary, label { touch-action: manipulation; }
 .fhq-toast-in { animation: fhq-toast-in 0.26s var(--ease-out) both; }
 .fhq-toast-out { animation: fhq-toast-out 0.28s ease-in both; }
 .fhq-bar-in { transform-origin: center; animation: fhq-bar-in 0.28s var(--ease-out) both; }
-.fhq-draw { stroke-dasharray: 1; animation: fhq-draw 0.5s var(--ease-out) both; animation-delay: var(--d, 0ms); }
+.fhq-draw { stroke-dasharray: 1; animation: fhq-draw 0.5s var(--ease-out) backwards; animation-delay: var(--d, 0ms); }
 .fhq-float { animation: fhq-float 4s ease-in-out infinite; }
 .fhq-glow { animation: fhq-glow 18s ease-in-out infinite; }
 .fhq-breathe { animation: fhq-breathe 2.4s ease-in-out infinite; }
-
-/* Home screen: the one dark surface on the page, in the sidebar's green, holding what needs doing today. */
-.today-panel { overflow: hidden; border-radius: 18px; color: #fff; background: radial-gradient(130% 140% at 0% 0%, rgb(var(--side-1)), rgb(var(--side-2)) 75%); box-shadow: 0 18px 36px -24px rgb(8 48 41 / 0.65); }
-.today-panel *:focus-visible { outline-color: #fff; }
-.today-panel .text-muted { color: rgb(var(--side-fg)); }
 
 /* List rows: a plain tint on hover, no bleed past the card and no entrance animation (a table that is re-read all day should not perform). */
 main ul.divide-y > li { transition: background-color 0.15s ease-out; }

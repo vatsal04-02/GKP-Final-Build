@@ -12,7 +12,7 @@ import { Badge, Card, CardHeader, Segmented } from '../components/ui/primitives'
 import { EmptyState, ErrorState, Skeleton, SkeletonRows } from '../components/ui/feedback';
 import { AreaChart } from '../components/data/charts';
 import { ActivityRow, MetricCard, TaskRow } from '../components/data/widgets';
-import { DoctorOverview, DoctorScope, useHasDoctorOverview } from '../clinical/DoctorOverview';
+import { DoctorOverview, DoctorScope, TodayLine, useHasDoctorOverview } from '../clinical/DoctorOverview';
 import { useDoctorFilter } from '../clinical/DoctorFilter';
 import { EnquiryOverview } from '../components/data/EnquiryOverview';
 
@@ -55,7 +55,7 @@ export default function Dashboard() {
   return (
     <Page
       title={`${greet}, ${firstName(doc.key || me.user.name, me.user.role)}`}
-      subtitle={<>{today}<span className="max-sm:hidden"> · {ws.name}</span></>}
+      subtitle={<>{today}<span className="max-sm:hidden"> · {ws.name}</span>{clinical && <TodayLine days={days} doc={doc} />}</>}
       compactActions={clinical}
       actions={!clinical ? range : doc.show || doc.own ? <DoctorScope doc={doc} className="hidden lg:flex" /> : undefined}
     >

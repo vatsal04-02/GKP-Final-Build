@@ -219,7 +219,7 @@ function TabBar({ tabs, moreActive, onMore, hidden }: { tabs: Tab[]; moreActive:
   const tone = (on: boolean) => (on ? 'bg-sage text-blue-bright font-semibold' : 'font-medium text-fg-2');
   return (
     <nav aria-label="Primary" className={cn('pointer-events-none fixed inset-x-0 bottom-0 z-30 px-3 pb-[max(0.625rem,env(safe-area-inset-bottom))] transition-transform duration-300 ease-out lg:hidden print:hidden', hidden && 'translate-y-[150%]')}>
-      <div className="pointer-events-auto mx-auto flex h-16 max-w-md items-stretch gap-0.5 rounded-[32px] border border-line/70 bg-surface/90 p-1 shadow-[0_10px_30px_-12px_rgb(38_52_49/0.45)] backdrop-blur-xl">
+      <div className="pointer-events-auto mx-auto flex h-16 max-w-md items-stretch gap-0.5 rounded-[32px] border border-line/70 bg-surface p-1 shadow-[0_10px_30px_-12px_rgb(38_52_49/0.45)]">
         {tabs.map((t) => {
           const Icon = icon(t.iconName);
           return (
@@ -383,16 +383,17 @@ export function StickyBar({ children, className }: { children: ReactNode; classN
   return (
     <>
       <div aria-hidden="true" className="h-[72px] md:hidden print:hidden" />
-      {/* Portalled to <body>: the page above has an entrance animation, and an animated ancestor makes a fixed child scroll with the page. */}
+      {/* Portalled to <body>, so no transformed or animated ancestor can make this fixed bar scroll with the page. */}
       {createPortal(<div className={cn('fixed inset-x-3 bottom-[calc(max(0.625rem,env(safe-area-inset-bottom))+var(--tabbar-h))] z-20 mx-auto flex max-w-md items-center gap-3 rounded-2xl border border-line/70 bg-surface/95 p-2.5 shadow-[0_10px_30px_-12px_rgb(38_52_49/0.45)] backdrop-blur-xl transition-[bottom] duration-300 md:hidden print:hidden', className)}>{children}</div>, document.body)}
     </>
   );
 }
 
-// The page frame: a title row, then the content. On a phone the title is smaller, the actions fill the width and the margins are 16px.
+// The page frame: a title row, then the content. No entrance animation: it held the whole long page as one graphics layer, which made phones stick while scrolling.
+// On a phone the title is smaller, the actions fill the width and the margins are 16px.
 export function Page({ title, subtitle, actions, children, wide, className, compactActions }: { title: ReactNode; subtitle?: ReactNode; actions?: ReactNode; children: ReactNode; wide?: boolean; className?: string; compactActions?: boolean }) {
   return (
-    <div className={cn('mx-auto w-full animate-fade-up px-4 pb-8 pt-4 md:px-8 md:pb-12 md:pt-6', wide ? 'max-w-[1680px]' : 'max-w-[1400px]', className)}>
+    <div className={cn('mx-auto w-full px-4 pb-8 pt-4 md:px-8 md:pb-12 md:pt-6', wide ? 'max-w-[1680px]' : 'max-w-[1400px]', className)}>
       <div className={cn('mb-4 flex justify-between gap-x-4 gap-y-3 md:mb-6', compactActions ? 'items-start md:flex-wrap md:items-end' : 'flex-wrap items-end')}>
         <div className="min-w-0"><h1 className="text-[28px] font-bold leading-[1.1] tracking-[-0.025em] md:text-[26px] md:font-semibold md:tracking-tight">{title}</h1>{subtitle && <p className="mt-1.5 text-[14.5px] text-fg-2 md:mt-1 md:text-sm">{subtitle}</p>}</div>
         {actions && <div className={cn('flex items-center gap-2 md:w-auto', compactActions ? 'shrink-0 pt-0.5 md:pt-0' : 'w-full flex-wrap')}>{actions}</div>}
