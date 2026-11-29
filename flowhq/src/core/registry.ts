@@ -5,13 +5,13 @@ import { INDUSTRIES } from './industries';
 import { fmt, mergeTerminology, type Terminology, type TerminologyOverrides } from './terminology';
 
 // ---------------------------------------------------------------- modules
-export interface ModuleDef { key: ModuleKey; core: boolean; label: string; page: string | null; icon: string; shortcut?: string; order: number }
+export interface ModuleDef { key: ModuleKey; core: boolean; label: string; page: string | null; icon: string; shortcut?: string; order: number; tabLabel?: string }   // tabLabel: a short name for the phone's bottom tab bar, where the full label would be cut off
 export const MODULES: Record<ModuleKey, ModuleDef> = {
   dashboard: { key: 'dashboard', core: true, label: 'Dashboard', page: '/', icon: 'layout-dashboard', shortcut: 'g d', order: 1 },
   inbox: { key: 'inbox', core: true, label: 'Inbox', page: '/inbox', icon: 'inbox', shortcut: 'g i', order: 2 },
   contacts: { key: 'contacts', core: true, label: '{contact.plural}', page: '/contacts', icon: 'users', shortcut: 'g c', order: 3 },
   patients: { key: 'patients', core: false, label: 'Patients', page: '/patients', icon: 'user-round', shortcut: 'g p', order: 3.2 },
-  prescriptions: { key: 'prescriptions', core: false, label: 'Prescriptions', page: '/prescriptions', icon: 'clipboard-list', shortcut: 'g n', order: 3.4 },
+  prescriptions: { key: 'prescriptions', core: false, label: 'Prescriptions', page: '/prescriptions', icon: 'clipboard-list', shortcut: 'g n', order: 3.4, tabLabel: 'Rx' },
   invoices: { key: 'invoices', core: false, label: 'Invoices & Payments', page: '/invoices', icon: 'receipt', shortcut: 'g v', order: 3.6 },
   visits: { key: 'visits', core: false, label: 'Attendance', page: '/attendance', icon: 'calendar-check', shortcut: 'g u', order: 3.8 },
   staff_attendance: { key: 'staff_attendance', core: false, label: 'Staff attendance', page: '/staff-attendance', icon: 'user-check', shortcut: 'g f', order: 3.9 },   // the clinic's own people; appears only when the Staff_Attendance table exists
@@ -37,7 +37,7 @@ export const MODULES: Record<ModuleKey, ModuleDef> = {
 };
 // Sidebar sections: the dashboard stays pinned at the top; everything else is grouped. A module that is not enabled simply does not show.
 // The bottom tab bar on a phone: four slots, each a list of modules in order of preference (the first one the workspace has is used).
-export const MOBILE_TABS: ModuleKey[][] = [['dashboard'], ['patients', 'contacts'], ['schedule', 'bookings'], ['inbox', 'invoices', 'tasks']];
+export const MOBILE_TABS: ModuleKey[][] = [['dashboard'], ['patients', 'contacts'], ['prescriptions', 'bookings'], ['inbox', 'invoices', 'tasks']];
 
 export const NAV_GROUPS: Array<{ key: string; label: string; modules: ModuleKey[] }> = [
   { key: 'care', label: 'Care', modules: ['inbox', 'contacts', 'patients', 'bookings', 'schedule', 'prescriptions', 'visits', 'staff_attendance'] },

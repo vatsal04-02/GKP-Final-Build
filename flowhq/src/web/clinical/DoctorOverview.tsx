@@ -3,12 +3,13 @@
 import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { ArrowRight, CalendarCheck, CheckCircle2, ClipboardList, FileText, IndianRupee, UserCheck, UserPlus, Users, Wallet } from 'lucide-react';
+import { ArrowRight, CheckCircle2, ClipboardList, FileText, UserCheck, Users, Wallet } from 'lucide-react';
 import type { DoctorSummary, DoctorTile, TileKey } from '@core/clinical';
+import type { Booking } from '@core/domain';
 import { api, ws as wsPath } from '../lib/api';
 import { useWs } from '../lib/workspace';
 import { cn } from '../lib/cn';
-import { initials } from '../lib/format';
+import { initials, time } from '../lib/format';
 import { Avatar, Card, CardHeader } from '../components/ui/primitives';
 import { EmptyState, ErrorState, Skeleton } from '../components/ui/feedback';
 import { fdate, rs } from './common';
@@ -19,11 +20,25 @@ import { QuickActions } from './QuickActions';
 import { WhatsAppButton } from './WhatsAppButton';
 import { followUpMessage } from './whatsapp';
 import { PatientsToReview } from './PatientsToReview';
-import { moneyNote, moneyState, type MoneyState } from './dashboardLogic';
+import { dayOf, moneyNote, moneyState, type MoneyState } from './dashboardLogic';
 import { DoctorFilter, type DoctorFilterState } from './DoctorFilter';
 
 // true when this workspace keeps clinic records (the dashboard then leads with the doctor's view)
 export function useHasDoctorOverview() { return useWs().has('patients'); }
+
+// Whose prescriptions and dues are on screen: in the title row on a laptop, with the numbers on a phone.
+export function DoctorScope({ doc, className }: { doc: DoctorFilterState; className?: string }) {
+  if (!doc.show && !doc.own) return null;
+  return (
+    <div className={cn('min-w-0 flex-col gap-1.5 sm:flex-row sm:flex-wrap sm:items-center sm:gap-2.5', className)}>
+      {doc.own ? <span className="text-[12.5px] text-fg-2">Showing <b className="font-medium text-fg">{doc.own}</b>'s own prescriptions and dues. Patients and attendance are shared.</span>
+        : <><span className="text-[12.5px] text-fg-2">Prescriptions and dues for</span><DoctorFilter f={doc} /></>}
+    </div>
+  );
+}
+
+// Home screen money: whole rupees read without the ".00"; paise still show when there are any.
+const homeRs = (paise: number) => rs(paise).replace(/\.00$/, '');
 
 const link = 'card-link';
 type Status = 'ok' | 'warn' | 'bad' | undefined;
@@ -55,140 +70,172 @@ function Spark({ values, tone }: { values: number[]; tone?: Status }) {
   return <svg viewBox={`0 0 ${W} ${H}`} className={cls} aria-hidden="true"><polyline points={pts} pathLength={1} className="fhq-draw" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" strokeLinecap="round" /></svg>;
 };
 
-interface TileSpec { key: TileKey; label: string; icon: ReactNode; money?: boolean; empty: string; emptyTone?: 'ok'; goodWhen?: 'up' | 'down'; status: (t: DoctorTile, d: DoctorSummary) => Status; sub: (range: string) => string }
+interface TileSpec { key: TileKey; label: string; money?: boolean; empty: string; emptyTone?: 'ok'; goodWhen?: 'up' | 'down'; status: (t: DoctorTile, d: DoctorSummary) => Status; sub: (range: string) => string }
 const SPECS: TileSpec[] = [
-  { key: 'seen', label: 'Patients seen', icon: <UserCheck className="h-4 w-4" />, empty: 'No one seen yet', goodWhen: 'up', status: () => undefined, sub: (r) => r },
-  { key: 'followUps', label: 'Follow-ups due', icon: <CalendarCheck className="h-4 w-4" />, empty: 'All caught up', emptyTone: 'ok', status: (t, d) => (t.value === 0 ? 'ok' : d.followUps.some((f) => f.overdueDays > 0) ? 'bad' : 'warn'), sub: () => 'due today or overdue' },
-  { key: 'active', label: 'Active patients', icon: <Users className="h-4 w-4" />, empty: 'No active patients', status: () => undefined, sub: () => 'under treatment' },
-  { key: 'newPatients', label: 'New patients', icon: <UserPlus className="h-4 w-4" />, empty: 'None registered', goodWhen: 'up', status: () => undefined, sub: (r) => r },
-  { key: 'prescriptions', label: 'Prescriptions', icon: <FileText className="h-4 w-4" />, empty: 'None written', goodWhen: 'up', status: () => undefined, sub: (r) => r },
-  { key: 'collected', label: 'Collected', icon: <IndianRupee className="h-4 w-4" />, money: true, empty: 'Nothing collected', goodWhen: 'up', status: (t) => (t.value > 0 ? 'ok' : undefined), sub: (r) => r },
-  { key: 'outstanding', label: 'Outstanding dues', icon: <Wallet className="h-4 w-4" />, money: true, empty: 'All settled', emptyTone: 'ok', goodWhen: 'down', status: (t) => (t.value > 0 ? 'warn' : 'ok'), sub: () => 'to collect' },
-  { key: 'visits', label: 'Visits attended', icon: <ClipboardList className="h-4 w-4" />, empty: 'No visits yet', goodWhen: 'up', status: () => undefined, sub: (r) => r },
+  { key: 'seen', label: 'Patients seen', empty: 'No one seen yet', goodWhen: 'up', status: () => undefined, sub: (r) => r },
+  { key: 'followUps', label: 'Follow-ups due', empty: 'All caught up', emptyTone: 'ok', status: (t, d) => (t.value === 0 ? 'ok' : d.followUps.some((f) => f.overdueDays > 0) ? 'bad' : 'warn'), sub: () => 'due today or overdue' },
+  { key: 'active', label: 'Active patients', empty: 'No active patients', status: () => undefined, sub: () => 'under treatment' },
+  { key: 'newPatients', label: 'New patients', empty: 'None registered', goodWhen: 'up', status: () => undefined, sub: (r) => r },
+  { key: 'prescriptions', label: 'Prescriptions', empty: 'None written', goodWhen: 'up', status: () => undefined, sub: (r) => r },
+  { key: 'collected', label: 'Collected', money: true, empty: 'Nothing collected', goodWhen: 'up', status: (t) => (t.value > 0 ? 'ok' : undefined), sub: (r) => r },
+  { key: 'outstanding', label: 'Outstanding dues', money: true, empty: 'All settled', emptyTone: 'ok', goodWhen: 'down', status: (t) => (t.value > 0 ? 'warn' : 'ok'), sub: () => 'to collect' },
+  { key: 'visits', label: 'Visits attended', empty: 'No visits yet', goodWhen: 'up', status: () => undefined, sub: (r) => r },
 ];
 
 const PRIMARY: TileKey[] = ['seen', 'followUps', 'active', 'outstanding'];
 const money = (spec: TileSpec, tile: DoctorTile, state: MoneyState) => (spec.money ? moneyNote(tile.value, state) : null);
 
-// The four numbers that matter most. A zero in a money tile is only shown as a zero when invoices exist: otherwise it says what is missing.
-// A tile that goes somewhere is a link: "#..." jumps within the dashboard, anything else opens that page.
-function Go({ to, className, children }: { to?: string; className?: string; children: ReactNode }) {
-  if (!to) return <>{children}</>;
-  const cls = cn('group block rounded-xl outline-offset-2', className);
-  return to.startsWith('#') ? <a href={to} className={cls}>{children}</a> : <Link to={to} className={cls}>{children}</Link>;
-}
-const BAR: Record<'ok' | 'warn' | 'bad', string> = { ok: 'bg-ok/70', warn: 'bg-warn/70', bad: 'bg-bad/70' };
-
-function Tile({ spec, tile, d, vs, range, i, state, to }: { spec: TileSpec; tile: DoctorTile; d: DoctorSummary; vs: string; range: string; i: number; state: MoneyState; to?: string }) {
+// A zero in a money figure is only shown as a zero when invoices exist: otherwise it says what is missing.
+// One cell of the numbers panel. The first four ("lead") are larger and carry the trend line; a cell that goes somewhere is a link
+// ("#..." jumps within the dashboard, anything else opens that page).
+function Stat({ spec, tile, d, vs, range, state, to, lead }: { spec: TileSpec; tile: DoctorTile; d: DoctorSummary; vs: string; range: string; state: MoneyState; to?: string; lead?: boolean }) {
   const note = money(spec, tile, state);
-  const status = note ? undefined : spec.status(tile, d);
-  const fmt = (n: number) => (spec.money ? rs(n) : String(n));
+  const status = note || !lead ? undefined : spec.status(tile, d);
+  const fmt = (n: number) => (spec.money ? homeRs(n) : String(n));
   const diff = tile.previous === null ? null : tile.value - tile.previous;
   const good = diff === null || diff === 0 || !spec.goodWhen ? null : (diff > 0) === (spec.goodWhen === 'up');
-  const empty = tile.value === 0;
-  return (
-    <Go to={to}>
-    <Card hover={!!to} className="fhq-rise h-full overflow-hidden p-4 max-lg:rounded-none max-lg:border-0 max-lg:shadow-none" style={delay(i)}>
-      {status && <span aria-hidden="true" className={cn('absolute inset-x-0 top-0 h-[3px] max-lg:hidden', BAR[status])} />}
-      <div className="flex items-start justify-between gap-2">
-        <span className="text-[13px] font-medium text-fg-2 lg:text-[12.5px]">{spec.label}</span>
-        <span className={cn('flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-line bg-surface text-fg-2 shadow-[0_1px_2px_rgb(13_64_56/0.08)] max-lg:hidden transition-transform duration-200 group-hover:scale-110 group-hover:-rotate-6', status && CHIP[status])}>{spec.icon}</span>
-      </div>
-      <div className="mt-2 flex min-h-[34px] flex-wrap items-end justify-between gap-x-2 gap-y-1">
-        {note ? <span className="text-[14px] font-medium leading-tight text-muted">{note}</span> : empty ? (
+  const empty = lead && tile.value === 0;
+  const body = (
+    <>
+      <span className="flex items-center justify-between gap-2 text-[12.5px] font-medium text-fg-2">
+        {spec.label}
+        {to && <ArrowRight aria-hidden="true" className="h-3.5 w-3.5 shrink-0 text-muted transition-transform duration-200 group-hover:translate-x-0.5 group-hover:text-blue-bright" />}
+      </span>
+      <span className={cn('mt-1.5 flex items-end justify-between gap-2', lead ? 'min-h-[32px]' : 'min-h-[24px]')}>
+        {note ? <span className="text-[13.5px] font-medium leading-tight text-muted">{note}</span> : empty ? (
           <span className={cn('flex items-center gap-1.5 text-[14px] font-medium leading-tight', spec.emptyTone === 'ok' ? TEXT.ok : 'text-muted')}>{spec.emptyTone === 'ok' && <CheckCircle2 className="h-4 w-4" />}{spec.empty}</span>
         ) : (
-          <span className={cn('num-display text-[30px] font-semibold leading-none', status ? TEXT[status] : 'text-fg')}><Count value={tile.value} format={fmt} /></span>
+          <span className={cn('num-display min-w-0 break-words leading-none', lead ? 'text-[28px] lg:text-[32px]' : 'text-[20px]', status ? TEXT[status] : 'text-fg')}><Count value={tile.value} format={fmt} /></span>
         )}
-        {!note && <span className="max-lg:hidden"><Spark values={tile.series} tone={status} /></span>}
-      </div>
-      <div className="mt-2 flex min-h-4 flex-wrap items-center gap-x-1.5 text-[11.5px] leading-4 text-muted">
-        {note || diff === null ? <span>{spec.sub(range)}</span> : diff === 0 ? <><span>same as {vs}</span><span className="hidden sm:inline">· {spec.sub(range)}</span></> : (
-          <><span className={cn('font-medium', good === null ? 'text-fg-2' : good ? 'text-ok' : 'text-bad')}>{diff > 0 ? '+' : '-'}{fmt(Math.abs(diff))} vs {vs}</span><span className="hidden sm:inline">· {spec.sub(range)}</span></>
+        {lead && !note && <span className="hidden xl:block"><Spark values={tile.series} tone={status} /></span>}
+      </span>
+      <span className="mt-1.5 text-[12px] leading-4 text-muted">
+        {note || diff === null ? spec.sub(range) : diff === 0 ? `same as ${vs}` : (
+          <><span className={cn('num font-medium', good === null ? 'text-fg-2' : good ? 'text-ok' : 'text-bad')}>{diff > 0 ? '+' : '-'}{fmt(Math.abs(diff))}</span> vs {vs}</>
         )}
-        {to && <ArrowRight aria-hidden="true" className="ml-auto h-3.5 w-3.5 -translate-x-1 text-blue-bright opacity-0 transition-all duration-200 group-hover:translate-x-0 group-hover:opacity-100" />}
-      </div>
-    </Card>
-    </Go>
+      </span>
+    </>
   );
+  const cell = 'flex min-w-0 flex-col bg-surface px-4 py-3.5 lg:px-5';
+  if (!to) return <div className={cell}>{body}</div>;
+  const link = cn(cell, 'group row-tap transition-colors hover:bg-surface-2 focus-visible:!outline-offset-[-2px]');
+  return to.startsWith('#') ? <a href={to} className={link}>{body}</a> : <Link to={to} className={link}>{body}</Link>;
 }
 
-// The other four, as one compact strip.
-function MiniStat({ spec, tile, vs, range, state, to }: { spec: TileSpec; tile: DoctorTile; vs: string; range: string; state: MoneyState; to?: string }) {
-  const note = money(spec, tile, state);
-  const fmt = (n: number) => (spec.money ? rs(n) : String(n));
-  const diff = tile.previous === null ? null : tile.value - tile.previous;
-  const good = diff === null || diff === 0 || !spec.goodWhen ? null : (diff > 0) === (spec.goodWhen === 'up');
-  return (
-    <Go to={to}>
-    <Card hover={!!to} className="flex h-full min-h-[52px] min-w-0 items-center gap-2.5 !rounded-lg px-3 py-2.5 max-sm:!rounded-none max-sm:border-0 max-sm:px-4 max-sm:shadow-none">
-      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-line bg-surface-2 text-fg-2 transition-transform duration-200 group-hover:scale-110 max-sm:hidden">{spec.icon}</span>
-      <div className="min-w-0 max-sm:flex max-sm:w-full max-sm:items-center max-sm:justify-between max-sm:gap-3">
-        <div className="text-[11.5px] leading-tight text-fg-2">{spec.label} <span className="text-muted">· {range}</span></div>
-        <div className="mt-0.5 flex flex-wrap items-baseline gap-x-1.5 max-sm:mt-0 max-sm:shrink-0 max-sm:justify-end">
-          {note ? <span className="text-[12.5px] font-medium text-muted">{note}</span> : <span className="num text-[16px] font-semibold leading-tight">{fmt(tile.value)}</span>}
-          {!note && diff !== null && diff !== 0 && <span className={cn('text-[12px] font-medium', good === null ? 'text-fg-2' : good ? 'text-ok' : 'text-bad')} title={`compared with ${vs}`}>{diff > 0 ? '+' : '-'}{fmt(Math.abs(diff))}</span>}
-        </div>
-      </div>
-    </Card>
-    </Go>
-  );
-}
-
-
-// Money, kept apart from the patient follow-ups: what came in over the period and what is still owed today.
-function PaymentsSummary({ d, state, range, base, has, className }: { d: DoctorSummary; state: MoneyState; range: string; base: string; has: (m: string) => boolean; className?: string }) {
+// Money in one card: what came in over the period, what is still owed, and who owes the most.
+function MoneyCard({ d, state, range, base, has }: { d: DoctorSummary; state: MoneyState; range: string; base: string; has: (m: string) => boolean }) {
   const col = d.tiles.collected; const out = d.tiles.outstanding;
-  const cell = (label: string, hint: string, v: number, tone: Status) => {
+  const total = (label: string, hint: string, v: number, tone: Status) => {
     const note = moneyNote(v, state);
     return (
       <div className="min-w-0">
-        <div className="text-[12px] font-medium text-fg-2">{label}</div>
-        {note ? <div className="mt-1 text-[14px] font-medium text-muted">{note}</div> : <div className={cn('num mt-1 break-words text-[24px] font-semibold leading-tight', tone ? TEXT[tone] : 'text-fg')}>{rs(v)}</div>}
-        <div className="mt-0.5 text-[11.5px] text-muted">{hint}</div>
+        <div className="text-[12.5px] font-medium text-fg-2">{label}</div>
+        {note ? <div className="mt-1 text-[14px] font-medium text-muted">{note}</div> : <div className={cn('num-display mt-1 break-words text-[26px] leading-tight', tone ? TEXT[tone] : 'text-fg')}>{homeRs(v)}</div>}
+        <div className="mt-0.5 text-[12px] text-muted">{hint}</div>
       </div>
     );
   };
   return (
-    <Card className={cn('fhq-rise', className)} style={delay(8)}>
-      <CardHeader title="Payments" subtitle="Money only: collected and still owed" icon={<Wallet className="h-4 w-4" />}
+    <Card>
+      <CardHeader title="Money" subtitle="Collected and still owed" icon={<Wallet className="h-4 w-4" />}
         action={has('invoices') ? <Link to={`${base}/invoices`} className={cn(link, 'shrink-0')}>Invoices <ArrowRight className="h-3 w-3" /></Link> : undefined} />
       <div className="grid grid-cols-2 gap-4 px-4 pb-4 pt-3 sm:px-5">
-        {cell('Collected', range, col.value, col.value > 0 ? 'ok' : undefined)}
-        {cell('Outstanding', 'all unpaid balances today', out.value, out.value > 0 ? 'warn' : 'ok')}
+        {total('Collected', range, col.value, col.value > 0 ? 'ok' : undefined)}
+        {total('Outstanding', 'all unpaid balances today', out.value, out.value > 0 ? 'warn' : 'ok')}
+      </div>
+      <div className="border-t border-line px-4 pb-3 pt-3 sm:px-5">
+        {d.owing.length ? (
+          <>
+            <h4 className="text-[12.5px] font-medium text-fg-2">Largest balances first</h4>
+            <ul className="mt-1 divide-y divide-line">
+              {d.owing.map((o) => (
+                <li key={o.patientId} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 py-2.5">
+                  <Link to={`${base}/patients/${o.patientId}`} className="min-w-0 flex-1 break-words text-[13.5px] font-medium hover:text-blue-bright">{o.name}</Link>
+                  <span className={cn('num shrink-0 text-[13.5px] font-semibold', TEXT.warn)}>{homeRs(o.outstandingPaise)}</span>
+                </li>
+              ))}
+            </ul>
+          </>
+        ) : state === 'yes' ? <p className="flex items-center gap-2.5 py-1 text-[13px] text-fg-2"><CheckCircle2 className="h-4 w-4 shrink-0 text-ok" /><span><span className="font-medium text-fg">All settled</span> · no patient owes a balance</span></p>
+          : <EmptyState className="py-5" icon={<Wallet className="h-5 w-5" />} title={state === 'none' ? 'No invoices yet' : 'Not confirmed yet'} body={state === 'none' ? 'Dues appear here once an invoice is raised.' : 'The invoice list could not be checked, so no balance is claimed either way.'} />}
       </div>
     </Card>
   );
 }
 
-function Hero({ d, base, has }: { d: DoctorSummary; base: string; has: (m: string) => boolean }) {
+const quiet = 'text-[12.5px] leading-snug text-[rgb(var(--side-fg))]';
+const cellLink = 'press flex h-full min-w-0 flex-col justify-center gap-1 px-5 py-4 transition-colors hover:bg-white/[0.06] focus-visible:!outline-offset-[-2px] lg:px-6';
+
+// The next appointment still to come today (same list, and the same cache, as the "Today's appointments" card).
+function NextAppointment({ base }: { base: string }) {
+  const { ws, f, t } = useWs();
+  const q = useQuery({ queryKey: ['bookings-today', ws.id], queryFn: () => api<Booking[]>(wsPath(ws.id, '/bookings?view=upcoming')), refetchInterval: 60000 });
+  const day = new Date().toLocaleDateString('en-CA', { timeZone: ws.timezone });
+  const mine = (q.data || []).filter((b) => dayOf(b.start, ws.timezone) === day && (b.status === 'scheduled' || b.status === 'rescheduled'));
+  const now = new Date().toISOString();
+  const next = mine.filter((b) => !b.needsOutcome && (b.start || '') >= now).sort((a, b) => ((a.start || '') < (b.start || '') ? -1 : 1))[0];
+  const waiting = mine.filter((b) => b.needsOutcome).length;
+  const head = 'font-display text-[19px] font-semibold leading-tight';
+  return (
+    <Link to={`${base}/bookings`} className={cellLink}>
+      {q.isLoading ? <span className={quiet}>Checking today's appointments…</span> : q.error ? <span className={quiet}>Appointments could not be loaded</span> : next ? (
+        <>
+          <span className={cn(head, 'break-words')}><span className="num">{time(f, next.start)}</span> <span className="max-sm:mt-0.5 max-sm:block max-sm:text-[15px]">{next.contactName || t('contact.singular')}</span></span>
+          <span className={cn(quiet, 'break-words')}>Next up{next.owner ? ` · ${next.owner}` : ''}</span>
+        </>
+      ) : (
+        <>
+          <span className={head}>No more today</span>
+          <span className={quiet}>{waiting ? `${waiting} still to be marked completed or no-show` : 'No appointment is waiting'}</span>
+        </>
+      )}
+    </Link>
+  );
+}
+
+// The top of the home screen: who to message, who is next, what has come in today.
+function Today({ d, base, has, state }: { d: DoctorSummary; base: string; has: (m: string) => boolean; state: MoneyState }) {
   const due = d.tiles.followUps.value;
   const next = d.followUps.find((f) => f.followUpOn <= d.today);
   const callable = d.followUps.find((f) => f.followUpOn <= d.today && f.phone);
-  const showDue = due > 0;
-  const big = showDue ? due : d.collectedTodayPaise;
-  const cta = 'inline-flex h-10 shrink-0 items-center gap-2 rounded-lg px-4 text-sm font-semibold transition-all btn-primary text-white hover:brightness-110';
+  const bookings = has('bookings');
+  const collected = d.collectedTodayPaise;
+  const note = moneyNote(collected, state);
+  const collectedCell = (
+    <>
+      <span className={cn('leading-tight', note ? 'text-[15px] font-medium' : 'num-display text-[24px]')}>{note || <Count value={collected} format={homeRs} />}</span>
+      <span className={quiet}>Collected today</span>
+    </>
+  );
   return (
-    <Card className="fhq-rise relative overflow-hidden" style={delay(0)}>
-      <span className={cn('absolute inset-y-0 left-0 w-1 max-sm:hidden', showDue ? (next && next.overdueDays > 0 ? 'bg-bad/60 fhq-breathe' : 'bg-warn/60') : 'bg-ok/60')} aria-hidden="true" />
-      <span className={cn('pointer-events-none absolute -left-16 -top-16 h-48 w-72 rounded-full blur-3xl max-lg:hidden', showDue ? (next && next.overdueDays > 0 ? 'bg-bad/[0.07]' : 'bg-warn/[0.08]') : 'bg-ok/[0.08]')} aria-hidden="true" />
-      <div className="flex flex-wrap items-center justify-between gap-3 py-3 pl-5 pr-4">
-        <div className="min-w-0">
-          <div className="text-[12.5px] font-semibold text-muted">{showDue ? 'Needs a message today' : 'Today so far'}</div>
-          <div className="mt-1 flex flex-wrap items-baseline gap-x-3 gap-y-1">
-            {(showDue || big > 0) ? <span className={cn('num font-display text-[34px] font-bold leading-none [font-variant-numeric:lining-nums]', showDue ? (next && next.overdueDays > 0 ? TEXT.bad : TEXT.warn) : TEXT.ok)}><Count value={big} format={showDue ? String : rs} /></span>
-              : <span className="inline-flex items-center gap-2 font-display text-[24px] font-semibold text-ok"><CheckCircle2 className="h-6 w-6" />All caught up</span>}
-            <span className="text-[14px] text-fg-2">
-              {showDue ? `follow-up${due === 1 ? '' : 's'} due${next ? ` · ${next.name}${next.overdueDays > 0 ? `, ${next.overdueDays} day${next.overdueDays === 1 ? '' : 's'} overdue` : ''} first` : ''}`
-                : big > 0 ? 'collected today' : 'no follow-ups due · no payment recorded yet today'}
-            </span>
+    <section aria-label="Today" className={cn('today-panel fhq-rise grid grid-cols-2', bookings ? 'lg:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)_minmax(0,0.7fr)]' : 'lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]')}>
+      <div className="col-span-2 flex min-w-0 flex-col justify-center gap-3.5 px-5 py-5 lg:col-span-1 lg:px-6">
+        {due > 0 ? (
+          <>
+            <div>
+              <h2 className="flex items-baseline gap-2.5">
+                <span className="num-display text-[52px] font-bold leading-[0.95]"><Count value={due} format={String} /></span>
+                <span className="text-[19px] font-semibold leading-tight">follow-up{due === 1 ? '' : 's'} due</span>
+              </h2>
+              {next && <p className="mt-2 text-[13.5px] leading-snug text-[rgb(var(--side-fg))]"><span className="font-semibold text-white">{next.name}</span> is first{next.overdueDays > 0 && <> · <span className="font-semibold text-[rgb(var(--side-alert))]">{next.overdueDays} day{next.overdueDays === 1 ? '' : 's'} overdue</span></>}</p>}
+            </div>
+            <div className="flex items-center gap-4">
+              {callable && <WhatsAppButton size="lg" className="max-sm:flex-1 !bg-white !text-blue-bright hover:!bg-sage" phone={callable.phone} name={callable.name} label="Message now" message={(clinic) => followUpMessage({ name: callable.name, clinic, followUpOn: callable.followUpOn, today: d.today })} />}
+              <a href="#follow-ups" className="press inline-flex items-center py-2 text-[13.5px] font-medium text-[rgb(var(--side-fg))] underline decoration-white/30 underline-offset-4 hover:text-white hover:decoration-white">See the list</a>
+            </div>
+          </>
+        ) : (
+          <div>
+            <h2 className="flex items-center gap-2.5 text-[24px] font-semibold"><CheckCircle2 className="h-6 w-6 text-[rgb(var(--side-ok))]" />All caught up</h2>
+            <p className="mt-1.5 text-[13.5px] text-[rgb(var(--side-fg))]">No follow-up is due today.</p>
           </div>
-        </div>
-        {showDue ? (callable ? <div className="flex w-full items-center gap-3 sm:w-auto"><a href="#follow-ups" className="press px-1 py-3 text-[14px] font-medium text-blue-bright sm:py-0 sm:text-[13px] sm:text-blue-soft sm:hover:text-blue-bright">See the list</a><WhatsAppButton size="lg" className="max-sm:flex-1" phone={callable.phone} name={callable.name} label="Message now" message={(clinic) => followUpMessage({ name: callable.name, clinic, followUpOn: callable.followUpOn, today: d.today })} /></div>
-          : has('patients') ? <Link to={`${base}/patients`} className={cta}>View<ArrowRight className="h-4 w-4" /></Link> : null)
-          : has('invoices') ? <Link to={`${base}/invoices`} className={cta}>View<ArrowRight className="h-4 w-4" /></Link> : null}
+        )}
       </div>
-    </Card>
+      {bookings && <div className="min-w-0 border-t border-white/10 lg:border-l lg:border-t-0"><NextAppointment base={base} /></div>}
+      <div className={cn('min-w-0 border-t border-white/10 lg:border-l lg:border-t-0', bookings ? 'border-l' : 'col-span-2 lg:col-span-1')}>
+        {has('invoices') ? <Link to={`${base}/invoices`} className={cellLink}>{collectedCell}</Link> : <div className={cellLink}>{collectedCell}</div>}
+      </div>
+    </section>
   );
 }
 
@@ -221,7 +268,7 @@ function AttendanceBars({ data, today }: { data: DoctorSummary['attendance']; to
   );
 }
 
-export function DoctorOverview({ days, doc }: { days: string; doc: DoctorFilterState }) {
+export function DoctorOverview({ days, doc, rangeControl }: { days: string; doc: DoctorFilterState; rangeControl: ReactNode }) {
   const { ws, has } = useWs();
   const q = useQuery({ queryKey: ['clinic-summary', ws.id, days, doc.key], queryFn: () => api<DoctorSummary>(wsPath(ws.id, `/clinic-summary?days=${days}${doc.qs}`)), refetchInterval: 60000 });
   // Does this view have any invoices at all? Decides whether a money zero is a real zero (same endpoint and doctor scope as the Invoices page).
@@ -244,33 +291,34 @@ export function DoctorOverview({ days, doc }: { days: string; doc: DoctorFilterS
     outstanding: has('invoices') ? `${base}/invoices` : undefined, collected: has('invoices') ? `${base}/invoices` : undefined,
   };
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="w-full min-w-0 lg:w-auto"><QuickActions base={base} /></div>
-        {(doc.show || doc.own) && (
-          <div className="flex w-full flex-col gap-1.5 sm:w-auto sm:flex-row sm:flex-wrap sm:items-center sm:gap-2.5">
-            {doc.own ? <span className="text-[12.5px] text-fg-2">Showing <b className="font-medium text-fg">{doc.own}</b>'s own prescriptions and dues. Patients and attendance are shared.</span> : <><span className="text-[12.5px] text-fg-2">Prescriptions and dues for</span><DoctorFilter f={doc} /></>}
-          </div>
-        )}
-      </div>
-      {!d ? <Card className="p-5"><Skeleton className="h-12 w-64" /></Card> : <Hero d={d} base={base} has={has} />}
+    <div className="flex flex-col gap-4 lg:gap-6">
+      <div className="max-lg:order-2"><QuickActions base={base} /></div>
+      <div className="max-lg:order-1">{!d ? <div className="today-panel h-[297px] animate-pulse lg:h-[170px]" aria-busy="true" aria-label="Loading today" /> : <Today d={d} base={base} has={has} state={state} />}</div>
 
-      <div className="space-y-3">
-        <section aria-label="Key numbers" className="grid grid-cols-2 gap-px overflow-hidden rounded-2xl border border-line bg-line lg:grid-cols-4 lg:gap-3 lg:overflow-visible lg:rounded-none lg:border-0 lg:bg-transparent">
-          {!d ? Array.from({ length: 4 }, (_, i) => <Card key={i} className="p-3.5 max-lg:rounded-none max-lg:border-0 max-lg:shadow-none"><Skeleton className="h-3 w-24" /><Skeleton className="mt-4 h-7 w-16" /></Card>)
-            : primary.map((s, i) => <Tile key={s.key} spec={s} tile={d.tiles[s.key]} d={d} vs={vs} range={range} i={i + 1} state={state} to={dest[s.key]} />)}
-        </section>
-        <section aria-label="More numbers" className="grid grid-cols-1 divide-y divide-line overflow-hidden rounded-2xl border border-line bg-surface sm:grid-cols-4 sm:gap-3 sm:divide-y-0 sm:overflow-visible sm:rounded-none sm:border-0 sm:bg-transparent">
-          {!d ? Array.from({ length: 4 }, (_, i) => <Skeleton key={i} className="h-[52px] rounded-lg" />)
-            : more.map((s) => <MiniStat key={s.key} spec={s} tile={d.tiles[s.key]} vs={vs} range={range} state={state} to={dest[s.key]} />)}
-        </section>
+      {/* what needs doing: follow-ups beside today's diary */}
+      <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-4 max-lg:order-3 lg:gap-6 xl:grid-cols-[minmax(0,1fr)_24rem] [&>*]:min-w-0">
+        <div id="follow-ups" className="scroll-mt-4"><FollowUpList d={d} base={base} hasPatients={has('patients')} /></div>
+        <div className="space-y-4 lg:space-y-6 [&_h3+p]:whitespace-normal">
+          {has('bookings') && <TodaysAppointments base={base} />}
+          {has('patients') && <PatientsToReview base={base} today={d?.today} />}
+        </div>
       </div>
 
-      <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-6 xl:grid-cols-[minmax(0,1fr)_24rem] [&>*]:min-w-0">
-        <div className="xl:space-y-6 max-xl:contents">
-          <div id="follow-ups" className="scroll-mt-4 max-xl:order-1"><FollowUpList d={d} base={base} hasPatients={has('patients')} /></div>
-          {has('patients') && <PatientsToReview base={base} today={d?.today} className="max-xl:order-3" />}
-          <Card className="fhq-rise max-xl:order-7" style={delay(11)}>
+      <Card className="overflow-hidden max-lg:order-4">
+        <div className="flex flex-col gap-2.5 px-4 py-3 lg:flex-row lg:items-center lg:justify-between lg:px-5">
+          <h2 className="text-[15px] font-semibold">Clinic numbers</h2>
+          <div className="flex min-w-0 flex-col gap-2">{rangeControl}<DoctorScope doc={doc} className="flex lg:hidden" /></div>
+        </div>
+        <section aria-label="Key numbers" className="grid grid-cols-2 gap-px border-t border-line bg-line lg:grid-cols-4">
+          {!d ? Array.from({ length: 8 }, (_, i) => <div key={i} className="bg-surface px-4 py-3.5 lg:px-5"><Skeleton className="h-3 w-24" /><Skeleton className="mt-3 h-7 w-16" /></div>)
+            : [...primary, ...more].map((s) => <Stat key={s.key} spec={s} tile={d.tiles[s.key]} d={d} vs={vs} range={range} state={state} to={dest[s.key]} lead={PRIMARY.includes(s.key)} />)}
+        </section>
+      </Card>
+
+      {/* the record of the work: money and who came in on the right (first on a narrow screen), what was written and attendance on the left */}
+      <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-4 max-lg:order-5 lg:gap-6 xl:grid-cols-[minmax(0,1fr)_24rem] [&>*]:min-w-0">
+        <div className="space-y-4 lg:space-y-6">
+          <Card>
             <CardHeader title="Recent prescriptions" subtitle={`Written ${period}`} icon={<FileText className="h-4 w-4" />}
               action={has('prescriptions') ? <Link to={`${base}/prescriptions`} className={cn(link, 'shrink-0')}>All <ArrowRight className="h-3 w-3" /></Link> : undefined} />
             <div className="px-4 pb-3 pt-1 sm:px-5">
@@ -290,39 +338,14 @@ export function DoctorOverview({ days, doc }: { days: string; doc: DoctorFilterS
             </div>
           </Card>
 
-
-          <Card className="fhq-rise max-xl:order-8" style={delay(13)}>
+          <Card>
             <CardHeader title={`Patients attended, last ${d ? d.attendance.length : 7} days`} subtitle="Today is highlighted" icon={<ClipboardList className="h-4 w-4" />} />
             {!d ? <Skeleton className="mx-5 mb-4 h-[150px]" /> : <AttendanceBars data={d.attendance} today={d.today} />}
           </Card>
-
         </div>
-        <div className="xl:space-y-6 max-xl:contents">
-          {has('bookings') && <TodaysAppointments base={base} className="max-xl:order-2" />}
-          {!d ? <Card className="p-5"><Skeleton className="h-20" /></Card> : (
-            <>
-              <PaymentsSummary d={d} state={state} range={range} base={base} has={has} className="max-xl:order-4" />
-              <Card className="fhq-rise max-xl:order-5" style={delay(9)}>
-                <CardHeader title="Dues to collect" subtitle="Largest balances first" icon={<Wallet className="h-4 w-4" />}
-                  action={has('invoices') ? <Link to={`${base}/invoices`} className={cn(link, 'shrink-0')}>Invoices <ArrowRight className="h-3 w-3" /></Link> : undefined} />
-                <div className="px-4 pb-3 pt-1 sm:px-5">
-                  {d.owing.length ? (
-                    <ul className="divide-y divide-line">
-                      {d.owing.map((o) => (
-                        <li key={o.patientId} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 py-2.5">
-                          <Link to={`${base}/patients/${o.patientId}`} className="min-w-0 flex-1 break-words text-[13.5px] font-medium hover:text-blue-bright">{o.name}</Link>
-                          <span className={cn('num shrink-0 rounded-md border px-2 py-0.5 text-[12.5px] font-semibold', CHIP.warn)}>{rs(o.outstandingPaise)}</span>
-                        </li>
-                      ))}
-                    </ul>
-                  ) : state === 'yes' ? <p className="flex items-center gap-2.5 py-3 text-[13px] text-fg-2"><CheckCircle2 className="h-4 w-4 shrink-0 text-ok" /><span><span className="font-medium text-fg">All settled</span> · no patient owes a balance</span></p>
-                    : <EmptyState className="py-6" icon={<Wallet className="h-5 w-5" />} title={state === 'none' ? 'No invoices yet' : 'Not confirmed yet'} body={state === 'none' ? 'Dues appear here once an invoice is raised.' : 'The invoice list could not be checked, so no balance is claimed either way.'} />}
-                </div>
-              </Card>
-
-            </>
-          )}
-          <Card className="fhq-rise max-xl:order-6" style={delay(12)}>
+        <div className="space-y-4 max-xl:order-first lg:space-y-6">
+          {!d ? <Card className="p-5"><Skeleton className="h-20" /></Card> : <MoneyCard d={d} state={state} range={range} base={base} has={has} />}
+          <Card>
             <CardHeader title="Today's patients" subtitle={d ? `${d.todaysVisits.length} marked in attendance` : ' '} icon={<UserCheck className="h-4 w-4" />}
               action={has('visits') ? <Link to={`${base}/attendance`} className={cn(link, 'shrink-0')}>Attendance <ArrowRight className="h-3 w-3" /></Link> : undefined} />
             <div className="px-4 pb-3 pt-1 sm:px-5">
@@ -338,45 +361,46 @@ export function DoctorOverview({ days, doc }: { days: string; doc: DoctorFilterS
               ) : <p className="flex items-center gap-2.5 py-3 text-[13px] text-fg-2"><UserCheck className="h-4 w-4 shrink-0 text-muted" /><span><span className="font-medium text-fg">No one marked yet</span> · mark attendance as patients arrive</span></p>}
             </div>
           </Card>
-
         </div>
       </div>
 
       {d?.byDoctor && d.byDoctor.length > 0 && (
-        <Card className="fhq-rise" style={delay(10)}>
-          <CardHeader title="By doctor" subtitle={`Dues, collections and prescriptions ${period}`} icon={<Users className="h-4 w-4" />} />
-          <div className="px-4 pb-3 pt-1 sm:px-5">
-            <ul className="divide-y divide-line sm:hidden">
-              {d.byDoctor.map((r) => (
-                <li key={r.name} className="py-2.5">
-                  <div className="flex items-center gap-2.5 text-[13.5px] font-medium"><Avatar text={r.name.startsWith('Other') ? 'FD' : initials(r.name.replace(/^Dr\.?\s+/i, ''))} size={24} tone={r.name.startsWith('Other') ? 'neutral' : 'blue'} /><span className="min-w-0 break-words">{r.name}</span></div>
-                  <dl className="mt-1.5 grid grid-cols-3 gap-2 pl-[34px] text-[12px]">
-                    <div><dt className="text-muted">Dues</dt><dd className={cn('num font-medium', r.outstandingPaise > 0 && TEXT.warn)}>{rs(r.outstandingPaise)}</dd></div>
-                    <div><dt className="text-muted">Collected</dt><dd className="num font-medium">{rs(r.collectedPaise)}</dd></div>
-                    <div><dt className="text-muted">Prescriptions</dt><dd className="num font-medium">{r.prescriptions}</dd></div>
-                  </dl>
-                </li>
-              ))}
-              <li className="py-2.5 text-[12.5px] font-semibold">All doctors: {rs(d.byDoctor.reduce((t, r) => t + r.outstandingPaise, 0))} due · {rs(d.byDoctor.reduce((t, r) => t + r.collectedPaise, 0))} collected · {d.byDoctor.reduce((t, r) => t + r.prescriptions, 0)} prescriptions</li>
-            </ul>
-            <div className="hidden overflow-x-auto sm:block">
-              <table className="w-full text-[13px]">
-                <thead><tr className="text-left text-[12.5px] text-muted"><th className="py-2 pr-3 font-medium">Doctor</th><th className="px-3 py-2 text-right font-medium">Dues</th><th className="px-3 py-2 text-right font-medium">Collected</th><th className="py-2 pl-3 text-right font-medium">Prescriptions</th></tr></thead>
-                <tbody className="divide-y divide-line">
-                  {d.byDoctor.map((r) => (
-                    <tr key={r.name}>
-                      <td className="py-2.5 pr-3 font-medium"><span className="inline-flex items-center gap-2.5"><Avatar text={r.name.startsWith('Other') ? 'FD' : initials(r.name.replace(/^Dr\.?\s+/i, ''))} size={24} tone={r.name.startsWith('Other') ? 'neutral' : 'blue'} />{r.name}</span></td>
-                      <td className={cn('num px-3 py-2.5 text-right', r.outstandingPaise > 0 && TEXT.warn)}>{rs(r.outstandingPaise)}</td>
-                      <td className="num px-3 py-2.5 text-right">{rs(r.collectedPaise)}</td>
-                      <td className="num py-2.5 pl-3 text-right">{r.prescriptions}</td>
-                    </tr>
-                  ))}
-                  <tr className="font-semibold"><td className="py-2.5 pr-3">All doctors</td><td className="num px-3 py-2.5 text-right">{rs(d.byDoctor.reduce((t, r) => t + r.outstandingPaise, 0))}</td><td className="num px-3 py-2.5 text-right">{rs(d.byDoctor.reduce((t, r) => t + r.collectedPaise, 0))}</td><td className="num py-2.5 pl-3 text-right">{d.byDoctor.reduce((t, r) => t + r.prescriptions, 0)}</td></tr>
-                </tbody>
-              </table>
+        <div className="max-lg:order-6">
+          <Card>
+            <CardHeader title="By doctor" subtitle={`Dues, collections and prescriptions ${period}`} icon={<Users className="h-4 w-4" />} />
+            <div className="px-4 pb-3 pt-1 sm:px-5">
+              <ul className="divide-y divide-line sm:hidden">
+                {d.byDoctor.map((r) => (
+                  <li key={r.name} className="py-2.5">
+                    <div className="flex items-center gap-2.5 text-[13.5px] font-medium"><Avatar text={r.name.startsWith('Other') ? 'FD' : initials(r.name.replace(/^Dr\.?\s+/i, ''))} size={24} tone={r.name.startsWith('Other') ? 'neutral' : 'blue'} /><span className="min-w-0 break-words">{r.name}</span></div>
+                    <dl className="mt-1.5 grid grid-cols-3 gap-2 pl-[34px] text-[12px]">
+                      <div><dt className="text-muted">Dues</dt><dd className={cn('num font-medium', r.outstandingPaise > 0 && TEXT.warn)}>{homeRs(r.outstandingPaise)}</dd></div>
+                      <div><dt className="text-muted">Collected</dt><dd className="num font-medium">{homeRs(r.collectedPaise)}</dd></div>
+                      <div><dt className="text-muted">Prescriptions</dt><dd className="num font-medium">{r.prescriptions}</dd></div>
+                    </dl>
+                  </li>
+                ))}
+                <li className="py-2.5 text-[12.5px] font-semibold">All doctors: {homeRs(d.byDoctor.reduce((t, r) => t + r.outstandingPaise, 0))} due · {homeRs(d.byDoctor.reduce((t, r) => t + r.collectedPaise, 0))} collected · {d.byDoctor.reduce((t, r) => t + r.prescriptions, 0)} prescriptions</li>
+              </ul>
+              <div className="hidden overflow-x-auto sm:block">
+                <table className="w-full text-[13px]">
+                  <thead><tr className="text-left text-[12.5px] text-muted"><th className="py-2 pr-3 font-medium">Doctor</th><th className="px-3 py-2 text-right font-medium">Dues</th><th className="px-3 py-2 text-right font-medium">Collected</th><th className="py-2 pl-3 text-right font-medium">Prescriptions</th></tr></thead>
+                  <tbody className="divide-y divide-line">
+                    {d.byDoctor.map((r) => (
+                      <tr key={r.name}>
+                        <td className="py-2.5 pr-3 font-medium"><span className="inline-flex items-center gap-2.5"><Avatar text={r.name.startsWith('Other') ? 'FD' : initials(r.name.replace(/^Dr\.?\s+/i, ''))} size={24} tone={r.name.startsWith('Other') ? 'neutral' : 'blue'} />{r.name}</span></td>
+                        <td className={cn('num px-3 py-2.5 text-right', r.outstandingPaise > 0 && TEXT.warn)}>{homeRs(r.outstandingPaise)}</td>
+                        <td className="num px-3 py-2.5 text-right">{homeRs(r.collectedPaise)}</td>
+                        <td className="num py-2.5 pl-3 text-right">{r.prescriptions}</td>
+                      </tr>
+                    ))}
+                    <tr className="font-semibold"><td className="py-2.5 pr-3">All doctors</td><td className="num px-3 py-2.5 text-right">{homeRs(d.byDoctor.reduce((t, r) => t + r.outstandingPaise, 0))}</td><td className="num px-3 py-2.5 text-right">{homeRs(d.byDoctor.reduce((t, r) => t + r.collectedPaise, 0))}</td><td className="num py-2.5 pl-3 text-right">{d.byDoctor.reduce((t, r) => t + r.prescriptions, 0)}</td></tr>
+                  </tbody>
+                </table>
+              </div>
             </div>
-          </div>
-        </Card>
+          </Card>
+        </div>
       )}
     </div>
   );

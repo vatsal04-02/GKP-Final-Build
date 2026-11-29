@@ -18,6 +18,8 @@ export function EnquiryOverview({ d, days }: { d: Dashboard | undefined; days: s
   const base = `/w/${ws.id}`;
   const metric = (k: string) => d?.metrics.find((m) => m.key === k);
   const total = metric('new_contacts')?.value ?? 0;
+  // a workspace that already calls its contacts "enquiries" must not read "Enquiry enquiries"
+  const title = tt('{contact.singular|lower}') === 'enquiry' ? 'Enquiries' : tt('{contact.singular} enquiries');
   const awaiting = d?.enquiries.awaitingReply ?? 0;
   // Overdue replies = the open "waiting for a first reply" tasks (an enquiry nobody has answered 30 minutes after it arrived), from the same list the Tasks page shows.
   const tasks = useQuery({ queryKey: ['tasks', ws.id], queryFn: () => api<Task[]>(wsPath(ws.id, '/tasks')), enabled: has('tasks'), staleTime: 30000, refetchInterval: 60000 });
@@ -33,7 +35,7 @@ export function EnquiryOverview({ d, days }: { d: Dashboard | undefined; days: s
   ] : [];
   return (
     <Card>
-      <CardHeader title={tt('{contact.singular} enquiries')} subtitle={`Created ${RANGE[days] || 'in this period'}`} icon={<Target className="h-4 w-4" />}
+      <CardHeader title={title} subtitle={`Created ${RANGE[days] || 'in this period'}`} icon={<Target className="h-4 w-4" />}
         action={<Link to={`${base}/contacts`} className="card-link">{tt('All {contact.plural|lower}')} <ArrowRight className="h-3 w-3" /></Link>} />
       <div className="px-4 pb-4 pt-3 sm:px-5">
         {!d ? (

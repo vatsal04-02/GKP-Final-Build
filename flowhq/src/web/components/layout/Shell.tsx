@@ -200,15 +200,15 @@ function NavItem({ to, label, iconName, end, onNavigate, shortcut }: { to: strin
 }
 
 // ---- Phone and tablet navigation (below lg): a bottom tab bar for the four places used all day, and a "More" sheet for the rest.
-type Tab = { to: string; label: string; iconName: string; end?: boolean; module: ModuleKey };
+type Tab = { to: string; label: string; fullLabel: string; iconName: string; end?: boolean; module: ModuleKey };
 
 function useTabs(): Tab[] {
   const { ws, tt } = useWs();
   return useMemo(() => {
     const on = (m: ModuleKey) => ws.modules.includes(m) && MODULES[m].page !== null;
-    // Home, then the people, the diary and the messages; a workspace without one of them falls back to the closest module it has.
+    // Home, then the people, the written records (or the diary) and the messages; a workspace without one of them falls back to the closest module it has.
     const out: Tab[] = [];
-    for (const s of MOBILE_TABS) { const m = s.find(on); if (m && !out.some((t) => t.module === m)) out.push({ to: pagePath(ws.id, m), label: m === 'dashboard' ? 'Home' : tt(MODULES[m].label), iconName: MODULES[m].icon, end: m === 'dashboard', module: m }); }
+    for (const s of MOBILE_TABS) { const m = s.find(on); if (m && !out.some((t) => t.module === m)) out.push({ to: pagePath(ws.id, m), label: m === 'dashboard' ? 'Home' : tt(MODULES[m].tabLabel || MODULES[m].label), fullLabel: m === 'dashboard' ? 'Home' : tt(MODULES[m].label), iconName: MODULES[m].icon, end: m === 'dashboard', module: m }); }
     return out;
   }, [ws, tt]);
 }
@@ -223,7 +223,7 @@ function TabBar({ tabs, moreActive, onMore, hidden }: { tabs: Tab[]; moreActive:
         {tabs.map((t) => {
           const Icon = icon(t.iconName);
           return (
-            <NavLink key={t.module} to={t.to} end={t.end} className={({ isActive }) => cn(base, tone(isActive))}>
+            <NavLink key={t.module} to={t.to} end={t.end} aria-label={t.fullLabel} className={({ isActive }) => cn(base, tone(isActive))}>
               {({ isActive }) => (<><Icon className="h-[22px] w-[22px]" strokeWidth={isActive ? 2.25 : 1.75} /><span className="max-w-full truncate px-0.5">{t.label}</span></>)}
             </NavLink>
           );
@@ -339,8 +339,8 @@ export function Shell({ children }: { children: ReactNode }) {
     <div className="flex h-full print:block print:h-auto">
       <aside className="hidden w-[248px] shrink-0 lg:block print:hidden"><Sidebar /></aside>
       <div className="relative flex min-w-0 flex-1 flex-col print:block">
-        {/* Soft leaf imprint behind the page, top right. Decorative only. */}
-        <div aria-hidden="true" className="pointer-events-none absolute right-0 top-14 z-0 hidden h-[460px] w-[370px] bg-[url('/brand/leaf.svg')] bg-contain bg-right-top bg-no-repeat opacity-70 lg:block print:hidden" />
+        {/* Soft leaf imprint behind the page, bottom right, clear of the title-row controls. Decorative only. */}
+        <div aria-hidden="true" className="pointer-events-none absolute bottom-0 right-0 z-0 hidden h-[340px] w-[273px] bg-[url('/brand/leaf.svg')] bg-contain bg-right-bottom bg-no-repeat opacity-50 lg:block print:hidden" />
         {/* Phone and tablet: a slim bar with the clinic mark, search and the account. */}
         <header className={cn('safe-t z-20 shrink-0 border-b bg-bg transition-colors duration-200 lg:hidden print:hidden', scrolled ? 'border-line' : 'border-transparent')}>
           <div className="flex h-[52px] items-center gap-1 px-4">

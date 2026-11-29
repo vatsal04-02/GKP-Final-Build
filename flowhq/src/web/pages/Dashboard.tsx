@@ -12,7 +12,7 @@ import { Badge, Card, CardHeader, Segmented } from '../components/ui/primitives'
 import { EmptyState, ErrorState, Skeleton, SkeletonRows } from '../components/ui/feedback';
 import { AreaChart } from '../components/data/charts';
 import { ActivityRow, MetricCard, TaskRow } from '../components/data/widgets';
-import { DoctorOverview, useHasDoctorOverview } from '../clinical/DoctorOverview';
+import { DoctorOverview, DoctorScope, useHasDoctorOverview } from '../clinical/DoctorOverview';
 import { useDoctorFilter } from '../clinical/DoctorFilter';
 import { EnquiryOverview } from '../components/data/EnquiryOverview';
 
@@ -50,15 +50,18 @@ export default function Dashboard() {
       </div>
     </Card>
   );
+  const today = new Intl.DateTimeFormat('en-GB', { weekday: 'long', day: 'numeric', month: 'long', timeZone: ws.timezone }).format(new Date());
+  const range = <Segmented fill value={days} onChange={setDays} options={RANGES.map((r) => ({ value: r.value, label: r.label }))} />;
   return (
     <Page
       title={`${greet}, ${firstName(doc.key || me.user.name, me.user.role)}`}
-      subtitle={<span className="max-sm:hidden">Here is what is happening at <span className="text-fg">{ws.name}</span>.</span>}
-      actions={<Segmented fill value={days} onChange={setDays} options={RANGES.map((r) => ({ value: r.value, label: r.label }))} />}
+      subtitle={<>{today}<span className="max-sm:hidden"> · {ws.name}</span></>}
+      compactActions={clinical}
+      actions={!clinical ? range : doc.show || doc.own ? <DoctorScope doc={doc} className="hidden lg:flex" /> : undefined}
     >
       {q.error ? <Card><ErrorState error={q.error} retry={() => q.refetch()} /></Card> : (
         <div className="space-y-6">
-          {clinical && <DoctorOverview days={days} doc={doc} />}
+          {clinical && <DoctorOverview days={days} doc={doc} rangeControl={range} />}
           {clinical && <h2 className="border-t border-line pt-6 text-[12.5px] font-semibold text-muted">Enquiries &amp; messages</h2>}
           {clinical ? (
             <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-6 xl:grid-cols-[minmax(0,1fr)_24rem] [&>*]:min-w-0">
