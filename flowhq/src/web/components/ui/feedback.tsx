@@ -48,7 +48,8 @@ function useSheetDrag(onClose: () => void) {
       if (y0.current === null || !ref.current) return;
       y0.current = null;
       ref.current.style.transition = 'transform 0.2s cubic-bezier(0.2, 0.7, 0.2, 1)';
-      if (dy.current > 100) onClose(); else ref.current.style.transform = '';
+      if (dy.current > 100) onClose();
+      if (ref.current) ref.current.style.transform = '';   // if the close was refused (an unsaved form), the sheet comes back up
     },
   };
   return { ref, handlers };

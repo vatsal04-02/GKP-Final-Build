@@ -342,6 +342,14 @@ mistaken for a registered patient. No n8n workflow reads or writes these tables,
   - 5 wrong passwords block that person for 10 minutes (in the server's memory, so a restart resets it). The audit log records `staffatt.set` (first mark), `staffatt.override` (old -> new status, who), `staffatt.edit_denied` (a wrong password, who, which day) and `staffatt.password_set`.
   - The password is a shared secret: tell it only to the people who should be able to correct a mark. It is separate from the FLOW HQ login passwords.
 - A `Staff_Attendance` table made by the first version of this page may carry two extra empty columns, `Check_In` and `Check_Out`: they are ignored and left alone.
+**Expenses (optional page).** The clinic's expense register: **Expenses** in the Money menu (on a phone, under **More**), with S.No, date, spending for, amount and signature. The same `provision-records` command creates its one table, `Expenses` (additive; the page appears within a minute, only once the table exists).
+- Each entry is signed on screen with a finger or mouse, with the signer's name typed. The signature is stored as a file in the clinic's Grist and served only to a signed-in user.
+- Every login that can open the workspace (admin, front desk, doctors) can view and add. **Entries are never edited or deleted.** Only an **admin** can **cancel** one, with a reason; it stays on the register, struck through, and leaves the totals.
+- S.No is given in the order entries are saved and is never reused, so an expense entered late shows under its own month with a later number.
+- A form sent twice (double tap, retry on a weak signal) saves one entry. An entry is never saved without its signature.
+- One month at a time, with its total, **Print register** (A4, with signatures) and **Download CSV**.
+- Make `Expenses` read-only for front desk in Grist (the recipe at the end of `grist/clinic-records-schema.md`), so nobody can change a row behind the app. The data is inside the clinic's Grist document, so `scripts/backup.sh` includes it.
+
 **Rules the app enforces (on the server, not just in the screen)**
 - Ids are stable text (`GK-P-000001`, `RX-000001`, `GK-2026-000001`, `PAY-000001`), generated under a lock and checked after the write. Row numbers are never ids.
 - Money is integer paise. `Total = Subtotal − Discount + Tax`; `Balance = Total − payments`. Overpayment, negative or fractional quantities, and a discount above the subtotal are refused.

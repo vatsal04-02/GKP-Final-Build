@@ -3,13 +3,13 @@
 // invoices are final (void + re-issue), duplicate-submission keys, every write audited. Nothing here sends anything to a patient.
 import { computeTotals, MAX_PAISE, paymentStatus } from '../../core/money';
 import type { DoctorSummary } from '../../core/clinical';
-import { OTHER_COLLECTOR, type Collections, type CollectionRow, daysInclusive, MAX_SESSION_DAYS, PAYMENT_METHODS, PATIENT_STATUSES, SEXES, STAFF_STATUSES, VISIT_STATUSES, type ClinicProfile, type Invoice, type InvoiceInput, type Patient, type PatientList, type PatientProfile, type PatientRow, type Payment, type Prescription, type PrescriptionInput, type RxImage, type StaffMark, type StaffMarkInput, type StaffMember, type StaffMonth, type StaffStatus, type StaffWeek, type Visit, type VisitWeek, type VisitStatus } from '../../core/clinical';
+import { MAX_SIGNATURE_BYTES, type Expense, type ExpenseInput, type ExpenseMonth, OTHER_COLLECTOR, type Collections, type CollectionRow, daysInclusive, MAX_SESSION_DAYS, PAYMENT_METHODS, PATIENT_STATUSES, SEXES, STAFF_STATUSES, VISIT_STATUSES, type ClinicProfile, type Invoice, type InvoiceInput, type Patient, type PatientList, type PatientProfile, type PatientRow, type Payment, type Prescription, type PrescriptionInput, type RxImage, type StaffMark, type StaffMarkInput, type StaffMember, type StaffMonth, type StaffStatus, type StaffWeek, type Visit, type VisitWeek, type VisitStatus } from '../../core/clinical';
 import { BackendError, type GristClient, type GristRecord } from '../grist';
 import { dayKey } from '../time';
 import { normalizePhone } from '../adapters/autopilot/shared';
 import { addDays, bad, dateIn, dateOut, mondayOf, Mutex, maxSeq, pad, validDate } from './ids';
 import { hashPassword, verifyPassword } from '../auth';
-import { RT, STAFF_ATT, STAFF_MEMBERS, STAFF_SETTINGS } from './schema';
+import { EXPENSES, RT, STAFF_ATT, STAFF_MEMBERS, STAFF_SETTINGS } from './schema';
 
 const LOCK_KEY = 'edit_password_hash';
 const MAX_WRONG = 5; const WRONG_WINDOW_MS = 10 * 60000;   // 5 wrong edit passwords per person, then 10 minutes of waiting
@@ -662,5 +662,76 @@ export class RecordsService {
       await this.audit(a, prev ? 'staffatt.override' : 'staffatt.set', i.staffKey, prev ? `${i.date} ${prev.status} -> ${status ?? 'cleared'}` : `${i.date} ${status}`);
       return status ? { status, notes } : null;
     });
+  }
+
+  // ------------------------------------------------------------------ clinic expenses (optional table Expenses)
+  // A register that is only ever added to: no edit, no delete. A wrong entry is cancelled by an admin with a reason and stays visible.
+  private toExpense(r: GristRecord): Expense & { rowId: number; fileId: number | null; idemKey: string } {
+    const f = r.fields; const sig = f.Signature as unknown[] | undefined;
+    const fileId = Array.isArray(sig) && typeof sig[1] === 'number' ? sig[1] : null;
+    return { rowId: r.id, fileId, idemKey: s(f.Idem_Key), expenseId: s(f.Expense_ID), serialNo: n(f.Serial_No), date: dateOut(f.Expense_Date) || '', spentOn: s(f.Spent_On), amountPaise: n(f.Amount_Paise), signedBy: s(f.Signed_By), hasSignature: fileId !== null,
+      cancelled: f.Cancelled === true, cancelReason: s(f.Cancel_Reason), cancelledBy: s(f.Cancelled_By), cancelledAt: stamp(f.Cancelled_At), createdBy: s(f.Created_By), createdAt: stamp(f.Created_At) };
+  }
+  private publicExpense(x: Expense & { rowId?: number; fileId?: number | null; idemKey?: string }): Expense { const { rowId: _r, fileId: _f, idemKey: _k, ...e } = x; void _r; void _f; void _k; return e; }
+  private async allExpenses() { return (await this.rows(EXPENSES)).filter((r) => s(r.fields.Expense_ID)).map((r) => this.toExpense(r)); }
+
+  // One calendar month (YYYY-MM) in S.No order.
+  async expenseMonth(month: string, a: Actor): Promise<ExpenseMonth> {
+    const m = /^\d{4}-(0[1-9]|1[0-2])$/.test(month) ? month : this.today().slice(0, 7);
+    const rows = (await this.allExpenses()).filter((x) => x.date.startsWith(`${m}-`)).sort((x, y) => x.serialNo - y.serialNo);
+    const live = rows.filter((x) => !x.cancelled);
+    return { month: m, today: this.today(), canCancel: a.role === 'admin', totalPaise: live.reduce((t, x) => t + x.amountPaise, 0), count: live.length, rows: rows.map((x) => this.publicExpense(x)) };
+  }
+
+  // The signature is stored first and the row last: an entry never exists without its signature.
+  addExpense(i: ExpenseInput, a: Actor): Promise<{ expense: Expense; duplicate: boolean }> {
+    return this.lock.run(async () => {
+      const spentOn = i.spentOn.replace(/\s+/g, ' ').trim(); const signedBy = i.signedBy.replace(/\s+/g, ' ').trim();
+      if (i.idemKey.length < 8) throw bad('invalid', 'Missing duplicate-submission key');
+      if (!validDate(i.date) || i.date < '2000-01-01') throw bad('invalid_date', 'Enter a valid date');
+      if (i.date > this.today()) throw bad('future_date', 'The expense date cannot be in the future');
+      if (spentOn.length < 2) throw bad('invalid', 'Write what the money was spent on');
+      if (spentOn.length > 300) throw bad('invalid', 'Keep "spending for" within 300 characters');
+      if (!Number.isInteger(i.amountPaise) || i.amountPaise <= 0 || i.amountPaise > MAX_PAISE) throw bad('invalid_amount', 'Enter an amount greater than zero');
+      if (!signedBy) throw bad('signer_required', 'Write the name of the person signing');
+      if (signedBy.length > 80) throw bad('invalid', 'The name is too long (80 characters at most)');
+      const all = await this.allExpenses();
+      const again = all.find((x) => x.idemKey === i.idemKey);
+      if (again) {   // the same form sent again (double tap, or a retry after a weak signal): never a second entry
+        if (again.date !== i.date || again.spentOn !== spentOn || again.amountPaise !== i.amountPaise || again.signedBy !== signedBy) throw bad('already_saved', `This form was already saved as S.No ${again.serialNo}. Close it and check the list.`, 409);
+        return { expense: this.publicExpense(again), duplicate: true };
+      }
+      const b64 = /^data:image\/png;base64,([A-Za-z0-9+/]+={0,2})$/.exec(i.signature)?.[1];
+      const png = b64 ? new Uint8Array(Buffer.from(b64, 'base64')) : null;
+      if (!png || sniffImage(png) !== 'image/png') throw bad('signature_required', 'A signature is required');
+      if (png.length > MAX_SIGNATURE_BYTES) throw bad('file_too_large', 'The signature image is too large', 413);
+      const serialNo = all.reduce((m, x) => Math.max(m, x.serialNo), 0) + 1;                       // cancelled entries keep their number
+      const expenseId = `EXP-${pad(maxSeq(all.map((x) => x.expenseId), 'EXP-') + 1)}`;
+      const fileId = await this.grist.uploadAttachment(this.docId, `${expenseId}-signature.png`, 'image/png', png);
+      const fields = { Expense_ID: expenseId, Serial_No: serialNo, Expense_Date: dateIn(i.date), Spent_On: spentOn, Amount_Paise: i.amountPaise, Signed_By: signedBy, Signature: ['L', fileId], Idem_Key: i.idemKey,
+        Cancelled: false, Cancel_Reason: '', Cancelled_By: '', Created_At: this.ts(), Created_By: a.email };
+      await this.add(EXPENSES, [fields]);
+      await this.audit(a, 'expense.add', expenseId, `S.No ${serialNo} ${i.date} ${i.amountPaise}p`);
+      return { expense: this.publicExpense(this.toExpense({ id: 0, fields })), duplicate: false };
+    });
+  }
+
+  cancelExpense(expenseId: string, reason: string, a: Actor): Promise<Expense> {
+    return this.lock.run(async () => {
+      if (a.role !== 'admin') throw bad('forbidden', 'Only an admin can cancel an expense', 403);
+      if (reason.trim().length < 3) throw bad('reason_required', 'Give a reason');
+      const x = (await this.allExpenses()).find((e) => e.expenseId === expenseId);
+      if (!x) throw bad('not_found', 'Expense not found', 404);
+      if (x.cancelled) throw bad('already_cancelled', 'This entry is already cancelled', 409);
+      const fields = { Cancelled: true, Cancel_Reason: reason.trim().slice(0, 300), Cancelled_By: a.email, Cancelled_At: this.ts() };
+      await this.patch(EXPENSES, x.rowId, fields);
+      await this.audit(a, 'expense.cancel', expenseId, `S.No ${x.serialNo} ${x.amountPaise}p`);
+      return { ...this.publicExpense(x), cancelled: true, cancelReason: fields.Cancel_Reason, cancelledBy: a.email, cancelledAt: stamp(fields.Cancelled_At) };
+    });
+  }
+
+  async expenseSignature(expenseId: string): Promise<Uint8Array | null> {
+    const x = (await this.allExpenses()).find((e) => e.expenseId === expenseId);
+    return x && x.fileId !== null ? (await this.grist.downloadAttachment(this.docId, x.fileId)).bytes : null;
   }
 }

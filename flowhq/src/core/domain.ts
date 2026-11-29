@@ -19,6 +19,8 @@ export type ModuleKey =
   | 'patients' | 'prescriptions' | 'invoices' | 'visits'
   // the clinic's own people (not patients): needs the optional Staff_Attendance table
   | 'staff_attendance'
+  // the clinic's expense register: needs the optional Expenses table
+  | 'expenses'
   // appointment booking control (calendar, appointments, doctors, the AI booking switch): shown only when the booking tables exist
   | 'schedule';
 

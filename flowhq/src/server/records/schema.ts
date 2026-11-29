@@ -28,8 +28,12 @@ export const STAFF_COLUMNS: Record<(typeof STAFF_TABLE_NAMES)[number], Array<[st
   [STAFF_MEMBERS]: [['Staff_Key', 'Text'], ['Name', 'Text'], ['Active', 'Bool'], ['Created_At', 'DateTime'], ['Created_By', 'Text']],
   [STAFF_SETTINGS]: [['Key', 'Text'], ['Value', 'Text'], ['Updated_At', 'DateTime'], ['Updated_By', 'Text']],
 };
+// OPTIONAL too: the clinic's expense register (what was spent, how much, and the signature). Only the "Expenses" page needs it.
+export const EXPENSES = 'Expenses';
+export const EXPENSE_COLUMNS: Array<[string, ColType]> = [['Expense_ID', 'Text'], ['Serial_No', 'Int'], ['Expense_Date', 'Date'], ['Spent_On', 'Text'], ['Amount_Paise', 'Int'], ['Signed_By', 'Text'], ['Signature', 'Attachments'],
+  ['Idem_Key', 'Text'], ['Cancelled', 'Bool'], ['Cancel_Reason', 'Text'], ['Cancelled_By', 'Text'], ['Cancelled_At', 'DateTime'], ...STAMP];
 // what npm run provision-records creates: the required tables plus the optional ones
-export const ALL_RECORD_COLUMNS: Record<string, Array<[string, ColType]>> = { ...RECORD_COLUMNS, ...STAFF_COLUMNS };
+export const ALL_RECORD_COLUMNS: Record<string, Array<[string, ColType]>> = { ...RECORD_COLUMNS, ...STAFF_COLUMNS, [EXPENSES]: EXPENSE_COLUMNS };
 export const colNames = (t: keyof typeof RECORD_COLUMNS) => RECORD_COLUMNS[t].map(([n]) => n);
 // Grist column definition for the provisioning tool
 export function gristField(label: string, t: ColType): { type: string; label: string; widgetOptions?: string } {

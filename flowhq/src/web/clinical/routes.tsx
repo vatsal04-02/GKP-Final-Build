@@ -7,11 +7,13 @@ const Prescriptions = lazy(() => import('./Prescriptions'));
 const Invoices = lazy(() => import('./Invoices'));
 const Attendance = lazy(() => import('./Attendance'));
 const StaffAttendance = lazy(() => import('./StaffAttendance'));
+const Expenses = lazy(() => import('./Expenses'));
 const Schedule = lazy(() => import('./Schedule'));
 const PaymentManagement = lazy(() => import('./PaymentManagement'));
 const PrintPrescription = lazy(() => import('./PrintPages').then((m) => ({ default: m.PrintPrescription })));
 const PrintInvoice = lazy(() => import('./PrintPages').then((m) => ({ default: m.PrintInvoice })));
 const PrintCollections = lazy(() => import('./PrintPages').then((m) => ({ default: m.PrintCollections })));
+const PrintExpenses = lazy(() => import('./PrintPages').then((m) => ({ default: m.PrintExpenses })));
 
 export const CLINICAL_PAGES: Array<{ module: ModuleKey; path: string; el: ReactElement }> = [
   { module: 'patients', path: 'patients/:patientId?', el: <Register /> },
@@ -19,6 +21,7 @@ export const CLINICAL_PAGES: Array<{ module: ModuleKey; path: string; el: ReactE
   { module: 'invoices', path: 'invoices/:invoiceNo?', el: <Invoices /> },
   { module: 'visits', path: 'attendance', el: <Attendance /> },
   { module: 'staff_attendance', path: 'staff-attendance', el: <StaffAttendance /> },
+  { module: 'expenses', path: 'expenses', el: <Expenses /> },
   { module: 'schedule', path: 'schedule', el: <Schedule /> },
   { module: 'payments', path: 'payments', el: <PaymentManagement /> },
 ];
@@ -27,4 +30,5 @@ export const PRINT_PAGES: Array<{ module: ModuleKey; path: string; el: ReactElem
   { module: 'prescriptions', path: 'print/prescription/:rxId', el: <PrintPrescription /> },
   { module: 'invoices', path: 'print/invoice/:invoiceNo', el: <PrintInvoice /> },
   { module: 'invoices', path: 'print/collections/:month', el: <PrintCollections /> },
+  { module: 'expenses', path: 'print/expenses/:month', el: <PrintExpenses /> },
 ];

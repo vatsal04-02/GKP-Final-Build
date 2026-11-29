@@ -21,7 +21,7 @@ import { PAYMENT_TABLES } from '../../payments/schema';
 import { BOOKING_TABLES } from '../../booking/schema';
 import { AuditOutbox, FileStore } from '../../booking/outbox';
 import path from 'node:path';
-import { RECORD_TABLE_NAMES, STAFF_TABLE_NAMES } from '../../records/schema';
+import { RECORD_TABLE_NAMES, EXPENSES, STAFF_TABLE_NAMES } from '../../records/schema';
 
 export interface AutopilotConfig {
   gristBaseUrl: string;
@@ -174,9 +174,12 @@ class AutopilotWorkspace implements WorkspaceBackend {
     // Staff attendance is OPTIONAL: its tables are not in RECORD_TABLE_NAMES, so a clinic without them keeps every other clinical page (the page needs BOTH)
     let noStaff = false;
     await Promise.all(STAFF_TABLE_NAMES.map(async (t) => { try { await this.grist.records(this.docId, t, { limit: 1 }); } catch (e) { if (e instanceof BackendError && e.status === 404) noStaff = true; else unreachable = true; } }));
+    // Expenses is OPTIONAL in the same way, with its own table
+    let noExpenses = false;
+    try { await this.grist.records(this.docId, EXPENSES, { limit: 1 }); } catch (e) { if (e instanceof BackendError && e.status === 404) noExpenses = true; else unreachable = true; }
     if (unreachable) { this.probedAt = Date.now() - 50000; return; }   // keep the last known state, look again in 10 s
     if (missing.length === 0) {
-      this.supported = { ...SUPPORTED, modules: [...SUPPORTED.modules, ...RECORD_MODULES, ...(noStaff ? [] : (['staff_attendance'] as Supported['modules'])), ...bookingModules] };
+      this.supported = { ...SUPPORTED, modules: [...SUPPORTED.modules, ...RECORD_MODULES, ...(noStaff ? [] : (['staff_attendance'] as Supported['modules'])), ...(noExpenses ? [] : (['expenses'] as Supported['modules'])), ...bookingModules] };
       this.recordsSvc ||= new RecordsService(this.grist, this.docId, { tz: this.cfg.timezone, ...(this.cfg.now ? { now: this.cfg.now } : {}), clinic: () => this.cfg.clinic ? this.cfg.clinic(this.info.id, this.info.name) : { idPrefix: 'GK', name: this.info.name, tagline: '', address: '', phones: [], timings: '', runBy: '', clinicians: [], tax: null } });
     } else {
       this.supported = { ...SUPPORTED, modules: [...SUPPORTED.modules, ...bookingModules] }; this.recordsSvc = null;

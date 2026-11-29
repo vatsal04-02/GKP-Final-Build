@@ -71,6 +71,15 @@ export interface StaffMonth {
 export interface StaffMarkInput { staffKey: string; date: string; status: StaffStatus | null; notes?: string; editPassword?: string }
 export interface StaffMember { key: string; name: string }
 
+// ---- clinic expenses: a register that is only ever added to. A wrong entry is cancelled (it stays, struck through), never edited or deleted.
+export const MAX_SIGNATURE_BYTES = 200 * 1024;
+export interface Expense {
+  expenseId: string; serialNo: number; date: string; spentOn: string; amountPaise: number; signedBy: string; hasSignature: boolean;
+  cancelled: boolean; cancelReason: string; cancelledBy: string; cancelledAt: string | null; createdBy: string; createdAt: string | null;
+}
+export interface ExpenseMonth { month: string; today: string; canCancel: boolean; totalPaise: number; count: number; rows: Expense[] }   // totals leave cancelled entries out
+export interface ExpenseInput { date: string; spentOn: string; amountPaise: number; signedBy: string; signature: string; idemKey: string }   // signature: a PNG data URL
+
 export interface PatientProfile { patient: PatientRow; prescriptions: Prescription[]; invoices: Invoice[]; payments: Payment[]; visits: Visit[] }
 
 export interface ClinicProfile {

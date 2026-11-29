@@ -148,6 +148,23 @@ One row per patient per day (marking the same day again updates it). Feeds the M
 | Value | Text | `scrypt$<salt>$<hash>` |
 | Updated_At, Updated_By | DateTime, Text | who last set it (login email) and when |
 
+## Expenses
+**Optional table** (the other clinical pages work without it; the "Expenses" page appears only once it exists). The clinic's expense register: one row per entry. **Rows are only ever added.** FLOW HQ never edits or deletes one: a wrong entry is cancelled by an admin with a reason, stays on the register struck through, and is left out of the totals. Changes are written to `Audit_Log` (`expense.add`, `expense.cancel`).
+| Column | Type | Notes |
+|---|---|---|
+| Expense_ID | Text | `EXP-000001`, set by FLOW HQ, unique, never reused |
+| Serial_No | Integer | the S.No on the register: 1, 2, 3 ... in the order entries are saved; cancelled entries keep theirs |
+| Expense_Date | Date | the day the money was spent; never in the future |
+| Spent_On | Text | "spending for", 2 to 300 characters |
+| Amount_Paise | Integer | more than zero |
+| Signed_By | Text | name of the person who signed |
+| Signature | Attachments | the hand-drawn signature (PNG, up to 200 KB); an entry is never saved without it |
+| Idem_Key | Text | duplicate-submission guard |
+| Cancelled | Toggle | |
+| Cancel_Reason, Cancelled_By | Text | |
+| Cancelled_At | DateTime | |
+| Created_At, Created_By | DateTime, Text | when it was entered, and by which login (email) |
+
 ## Audit_Log
 Who did what, when. Never contains clinical text or image data.
 | Column | Type | Notes |
@@ -161,7 +178,7 @@ Who did what, when. Never contains clinical text or image data.
 ## Access (set in Grist by the agency): verified recipe
 FLOW HQ writes with the API key of its own Grist user (the "service user", an **editor** of the clinic doc, read access to the registry doc). Left alone, every
 front-desk **editor** can create, change and delete rows in these tables directly in Grist (verified: before the rules below, an editor's write succeeded).
-So, in the clinic doc: **Access Rules** > add a table rule for each of the 8 required tables above (and for `Staff_Attendance` once you have created it), with these two rules **in this order**:
+So, in the clinic doc: **Access Rules** > add a table rule for each of the 8 required tables above (and for the optional tables `Staff_Attendance` and `Expenses` once you have created them), with these two rules **in this order**:
 
 | # | Condition (Advanced) | Permissions |
 |---|---|---|

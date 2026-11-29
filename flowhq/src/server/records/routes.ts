@@ -1,7 +1,7 @@
 // Clinic records API (mounted under /api/w/:ws). Auth, CSRF and workspace access are applied by the parent app before these run.
 import { Hono, type Context } from 'hono';
 import { z } from 'zod';
-import { PAYMENT_METHODS, PATIENT_STATUSES, SEXES, STAFF_STATUSES, VISIT_STATUSES, type InvoiceInput } from '../../core/clinical';
+import { MAX_SIGNATURE_BYTES, PAYMENT_METHODS, PATIENT_STATUSES, SEXES, STAFF_STATUSES, VISIT_STATUSES, type InvoiceInput } from '../../core/clinical';
 import type { Ctx, WorkspaceBackend } from '../adapters/types';
 import { bad } from './ids';
 import type { Actor, RecordsService, Scope, StaffPerson } from './service';
@@ -100,6 +100,22 @@ export function recordsRoutes(opts: RecordsRouteOptions = {}) {
   r.put('/visits', async (c) => {
     const b = z.object({ patientId: z.string().min(1).max(40), date, status: z.enum(VISIT_STATUSES).nullable(), notes: text(500).optional() }).parse(await c.req.json());
     return c.json({ visit: await svc(c).setVisit(b, who(c)) });
+  });
+
+  // ---- clinic expenses. Every login that can open the workspace may read and add; only an admin cancels (the service enforces it).
+  const expenseSvc = (c: Context<E>): RecordsService => { const s = svc(c); if (!c.get('backend').supported.modules.includes('expenses')) throw bad('expenses_unavailable', 'Expenses are not set up for this workspace yet', 404); return s; };
+  const sigLimit = Math.ceil(MAX_SIGNATURE_BYTES / 3) * 4 + 100;   // the same limit once base64-encoded
+  r.get('/expenses', async (c) => c.json(await expenseSvc(c).expenseMonth(c.req.query('month') || '', who(c))));
+  r.post('/expenses', async (c) => {
+    if (Number(c.req.header('content-length') || 0) > sigLimit + 4096) throw bad('file_too_large', 'The signature image is too large', 413);
+    const b = z.object({ date, spentOn: z.string().max(600), amountPaise: paise, signedBy: z.string().max(200), signature: z.string().max(sigLimit), idemKey: z.string().min(8).max(64) }).parse(await c.req.json());
+    const out = await expenseSvc(c).addExpense(b, who(c));
+    return c.json(out, out.duplicate ? 200 : 201);
+  });
+  r.post('/expenses/:id/cancel', async (c) => c.json(await expenseSvc(c).cancelExpense(c.req.param('id'), z.object({ reason: z.string().max(300) }).parse(await c.req.json()).reason, who(c))));
+  r.get('/expenses/:id/signature', async (c) => {   // signatures are only ever served here, to a signed-in user with access to this workspace
+    const bytes = found(await expenseSvc(c).expenseSignature(c.req.param('id')));
+    return c.body(bytes as unknown as ArrayBuffer, 200, { 'Content-Type': 'image/png', 'Cache-Control': 'private, no-store', 'Content-Disposition': 'inline; filename="signature.png"' });
   });
 
   // ---- staff attendance: the clinic's own people. Team list = every login that can open this workspace + doctors in config/clinic.json who have no login.

@@ -8,7 +8,8 @@ import { api, ws as wsPath } from '../lib/api';
 import { useWs } from '../lib/workspace';
 import { Button } from '../components/ui/primitives';
 import { ErrorState, Skeleton } from '../components/ui/feedback';
-import { CollectionsDocument, InvoiceDocument, PrescriptionDocument } from './documents';
+import { CollectionsDocument, ExpensesDocument, InvoiceDocument, PrescriptionDocument } from './documents';
+import { useExpenses } from './Expenses';
 import { monthName, useCollections } from './Collections';
 import { useClinic } from './common';
 
@@ -98,6 +99,18 @@ export function PrintCollections() {
   return (
     <Frame title={`Collections ${month}`} back={`/w/${ws.id}/invoices/collections?month=${month}`} ready={ready}>
       {err ? <ErrorState error={err} /> : !ready ? <Loading /> : <CollectionsDocument clinic={clinic.data!} title={monthName(month)} data={inv.data!} qr={qr.data || null} />}
+    </Frame>
+  );
+}
+
+export function PrintExpenses() {
+  const { ws } = useWs(); const { month = '' } = useParams();
+  const clinic = useClinic(); const list = useExpenses(month);
+  const err = list.error || clinic.error;
+  const ready = !!(list.data && list.data.month === month && clinic.data);
+  return (
+    <Frame title={`Expenses ${month}`} back={`/w/${ws.id}/expenses?month=${month}`} ready={ready}>
+      {err ? <ErrorState error={err} /> : !ready ? <Loading /> : <ExpensesDocument clinic={clinic.data!} title={monthName(month)} data={list.data!} signatureSrc={(id) => `/api${wsPath(ws.id, `/expenses/${id}/signature`)}`} />}
     </Frame>
   );
 }

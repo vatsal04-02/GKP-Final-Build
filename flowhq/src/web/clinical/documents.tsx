@@ -1,7 +1,7 @@
 // Printable A4 documents: the prescription / treatment sheet and the invoice. Plain black-on-white (readable in black-and-white
 // printing); the page chrome (buttons, nav) is never part of these components. Clinic identity comes from the server (config/clinic.json).
 import type { ReactNode } from 'react';
-import type { ClinicProfile, Collections, Invoice, Patient, Prescription, QrCollections } from '@core/clinical';
+import type { ClinicProfile, Collections, ExpenseMonth, Invoice, Patient, Prescription, QrCollections } from '@core/clinical';
 import { amountInWords } from '@core/money';
 import { fdate, rs } from './common';
 
@@ -168,6 +168,34 @@ export function CollectionsDocument({ clinic, title, data, qr }: { clinic: Clini
         <thead><tr className={head}><th className="py-1">Date</th><th className="py-1">Invoice</th><th className="py-1">Patient</th><th className="py-1">Doctor</th><th className="py-1">Method</th><th className="py-1 text-right">Amount</th></tr></thead>
         <tbody>{data.rows.map((r) => <tr key={r.paymentId} className={row}><td className="py-1 pr-2">{fdate(r.paidOn)}</td><td className="py-1 pr-2">{r.invoiceNo}</td><td className="py-1 pr-2">{r.patientName}</td><td className="py-1 pr-2">{r.doctor}</td><td className="py-1 pr-2">{r.method}</td><td className="num py-1 text-right">{rs(r.amountPaise)}</td></tr>)}</tbody>
       </table>}
+    </article>
+  );
+}
+
+// The expense register on paper: S.No, date, spending for, amount, signature. Headings repeat on every page and a row is never split.
+export function ExpensesDocument({ clinic, title, data, signatureSrc }: { clinic: ClinicProfile; title: string; data: ExpenseMonth; signatureSrc: (expenseId: string) => string }) {
+  const cell = 'border border-black px-1.5 py-1 align-middle [@media_screen_and_(max-width:640px)]:px-0.5';
+  return (
+    <article className="paper text-[10.5pt]" aria-label="Expense register">
+      <Letterhead clinic={clinic} big />
+      <div className="keep mt-2 text-center text-[12pt] font-bold uppercase tracking-[0.2em]">Expenses: {title}</div>
+      <table className="mt-3 w-full table-fixed border-collapse text-[10pt] [@media_screen_and_(max-width:640px)]:text-[10px]">
+        <colgroup><col style={{ width: '8%' }} /><col style={{ width: '19%' }} /><col style={{ width: '33%' }} /><col style={{ width: '18%' }} /><col style={{ width: '22%' }} /></colgroup>
+        <thead><tr className="text-left uppercase">{['S.No', 'Date', 'Spending for', 'Amount', 'Signature'].map((h) => <th key={h} className={`${cell} font-bold ${h === 'Amount' ? 'text-right' : ''}`}>{h}</th>)}</tr></thead>
+        <tbody>
+          {data.rows.map((x) => (
+            <tr key={x.expenseId} className="keep">
+              <td className={`${cell} num text-center`}>{x.serialNo}</td>
+              <td className={`${cell} whitespace-nowrap`}>{fdate(x.date)}</td>
+              <td className={`${cell} break-words`}><span className={x.cancelled ? 'line-through' : undefined}>{x.spentOn}</span>{x.cancelled && <div className="text-[8.5pt] font-bold">Cancelled: {x.cancelReason}</div>}</td>
+              <td className={`${cell} num text-right ${x.cancelled ? 'line-through' : ''}`}>{rs(x.amountPaise)}</td>
+              <td className={`${cell} text-center`}>{x.hasSignature && <img src={signatureSrc(x.expenseId)} alt={`Signature of ${x.signedBy}`} className="mx-auto h-[11mm] max-w-full object-contain" />}<div className="text-[8.5pt] leading-tight">{x.signedBy}</div></td>
+            </tr>
+          ))}
+          {data.rows.length > 0 && <tr className="keep font-bold"><td className={cell} colSpan={3}>Total ({data.count} {data.count === 1 ? 'entry' : 'entries'})</td><td className={`${cell} num text-right`}>{rs(data.totalPaise)}</td><td className={cell} /></tr>}
+        </tbody>
+      </table>
+      {!data.rows.length && <p className="mt-3 text-center">No expenses recorded in this month.</p>}
     </article>
   );
 }
