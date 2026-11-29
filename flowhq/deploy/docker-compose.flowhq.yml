@@ -14,6 +14,7 @@ services:
     environment:
       - GRIST_BASE_URL=http://grist:8484
       - FLOWHQ_SECURE_COOKIES=true
+      - FLOWHQ_PUBLIC_URL=https://${FLOWHQ_DOMAIN}          # Google sign-in returns here (scripts/set-google-login.sh stores the key in flowhq/.env)
       - FLOWHQ_USERS_FILE=/app/flowhq/users.json
       - FLOWHQ_CLINIC_FILE=/app/flowhq/clinic.json
     volumes:

@@ -21,5 +21,14 @@
     "clinician": "Dr. Example (the name on prescriptions, config/clinic.json)",
     "doctorId": "DR-001 (the stable Doctor_ID from the Doctors table: this is what gives booking rights for that doctor only)",
     "passwordHash": "REPLACE with the output of: npm run hash-password -- \"a third long password\""
+  },
+  {
+    "email": "doctor.google.account@example.com (Google sign-in only: leave passwordHash empty)",
+    "name": "Dr. Example Two",
+    "role": "staff",
+    "workspaces": ["your-clinic-slug"],
+    "clinician": "Dr. Example Two",
+    "doctorId": "DR-002",
+    "passwordHash": ""
   }
 ]

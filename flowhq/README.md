@@ -78,7 +78,9 @@ One Node process (Hono) serves `/api` and the built web app. All responses are J
 | Route | Who | Notes |
 |---|---|---|
 | `GET /api/health` | anyone | backend reachable, demo flag |
-| `POST /api/auth/login`, `POST /api/auth/logout` | anyone | scrypt passwords, HMAC-signed `fhq_session` cookie (HttpOnly, Secure, SameSite=Lax, 12 h), 10 failures / 15 min limit |
+| `POST /api/auth/login`, `POST /api/auth/logout` | anyone | scrypt passwords, HMAC-signed `fhq_session` cookie (HttpOnly, Secure, SameSite=Lax; a device stays signed in for 180 days from its last use), 10 failures / 15 min limit |
+| `GET /api/auth/google`, `GET /api/auth/google/callback` | anyone | "Continue with Google" (OpenID Connect + PKCE). Only e-mail addresses in `users.json` get a session. On only when `FLOWHQ_GOOGLE_CLIENT_ID`, `FLOWHQ_GOOGLE_CLIENT_SECRET` and `FLOWHQ_PUBLIC_URL` are set (`scripts/set-google-login.sh`) |
+| `POST /api/auth/logout-all` | signed in | ends every remembered device of that login |
 | `GET /api/me` | signed in | user, the workspaces they may open, industries |
 | `GET /api/w/:ws/workspace` | member | resolved profile: terminology, modules, automations, metrics, capabilities |
 | `PATCH /api/w/:ws/profile` | admin | industry, display name, logo (https), terminology overrides, modules |
@@ -216,7 +218,7 @@ FLOWHQ_DEMO=true npm start          # http://localhost:8787  admin@flowhq.demo /
    cd flowhq
    npm run hash-password -- "a long password"
    ```
-   Paste the result into `flowhq/config/users.json`, using `config/users.example.json` as the shape. `role` is `admin` or `staff`. `workspaces` holds clinic slugs, or `["*"]` for all.
+   Paste the result into `flowhq/config/users.json`, using `config/users.example.json` as the shape. `role` is `admin` or `staff`. `workspaces` holds clinic slugs, or `["*"]` for all. A login with an empty `passwordHash` can sign in only with Google (its `email` must be the Google account's address).
 4. Add a DNS record for the FLOW HQ domain. Put `FLOWHQ_DOMAIN=…` in the stack's `.env`. The stack's root `Caddyfile` (n8n webhooks, the IP-restricted editor, Grist and FLOW HQ) already includes FLOW HQ, so no edit is needed; the overlay in step 5 does not mount any Caddyfile. Do not use `flowhq/deploy/Caddyfile`: it is obsolete and exposes the n8n editor. The block it adds, for reference:
    ```
    {$FLOWHQ_DOMAIN} {

@@ -6,7 +6,7 @@ import path from 'node:path';
 import { Hono } from 'hono';
 import { createApp } from './app';
 import { loadConfig } from './config';
-import { hashPassword, loadUsers, type UserRecord } from './auth';
+import { SessionVersions, hashPassword, loadUsers, type UserRecord } from './auth';
 import { ProfileStore } from './profiles';
 import { createAutopilotAdapter } from './adapters/autopilot';
 import { memoryGrist } from './grist';
@@ -44,7 +44,7 @@ export function buildServer(env: NodeJS.ProcessEnv = process.env) {
   }
   // Service tokens for the n8n booking API. Demo mode has none (the booking API stays closed there).
   const bookingTokens = new TokenStore(cfg.demo ? [] : loadTokens(cfg.bookingTokensFile, cfg.bookingTokensJson));
-  const api = createApp({ adapter, profiles, users, sessionSecret: cfg.sessionSecret, secureCookies: cfg.secureCookies, demo: cfg.demo, bookingTokens, trustProxy: cfg.trustProxy });
+  const api = createApp({ adapter, profiles, users, sessionSecret: cfg.sessionSecret, secureCookies: cfg.secureCookies, demo: cfg.demo, bookingTokens, trustProxy: cfg.trustProxy, google: cfg.google, sessionVersions: new SessionVersions(cfg.demo ? null : cfg.sessionsFile) });
   const root = new Hono();
   root.use('*', async (c, next) => {
     await next();

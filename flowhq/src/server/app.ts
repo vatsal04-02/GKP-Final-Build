@@ -8,7 +8,8 @@ import { INDUSTRIES, INDUSTRY_KEYS } from '../core/industries';
 import { resolveProfile } from '../core/registry';
 import { BackendError } from './grist';
 import type { BackendAdapter, Ctx, WorkspaceBackend } from './adapters/types';
-import { COOKIE, canAccess, loginAllowed, loginFailed, loginSucceeded, readSession, signSession, verifyPassword, viewerOf, type UserRecord } from './auth';
+import { COOKIE, DAY_MS, SESSION_DAYS, SessionVersions, canAccess, loginAllowed, loginFailed, loginSucceeded, readSession, signSession, verifyPassword, viewerOf, type UserRecord } from './auth';
+import { FLOW_COOKIE, FLOW_SECONDS, finishGoogle, startGoogle, type GoogleConfig } from './google';
 import type { ProfileStore } from './profiles';
 import { recordsRoutes } from './records/routes';
 import { bookingRoutes } from './booking/routes';
@@ -23,6 +24,8 @@ export interface AppDeps {
   sessionSecret: string;
   secureCookies: boolean;
   demo: boolean;
+  google?: GoogleConfig | null;          // "Continue with Google"; absent = the button is not offered
+  sessionVersions?: SessionVersions;     // "sign out of all devices"; absent = kept in memory only
   now?: () => number;
   trustProxy?: boolean;         // behind the reverse proxy (default): rate limits use the address the proxy appended to X-Forwarded-For. false = no proxy in front: use the socket address.
   bookingTokens?: TokenStore;   // service tokens for /api/booking (n8n). None configured = every call there is refused (401).
@@ -70,6 +73,35 @@ export function createApp(d: AppDeps) {
   app.route('/api/booking', bookingRoutes({ tokens: d.bookingTokens || ({ verify: () => null } as unknown as TokenStore), service: async (slug) => (await d.adapter.workspace(slug))?.booking?.() ?? null, payments: async (slug) => (await d.adapter.workspace(slug))?.payments?.() ?? null, now, clientKey: (c) => clientKey(c, trustProxy) }));
 
   // ---------------------------------------------------------------- session
+  const versions = d.sessionVersions || new SessionVersions(null);
+  const startSession = (c: Context, u: UserRecord) => setCookie(c, COOKIE, signSession(u.email, d.sessionSecret, now(), versions.get(u.email)), { httpOnly: true, sameSite: 'Lax', secure: d.secureCookies, path: '/', maxAge: SESSION_DAYS * 86400 });
+  const PUBLIC = ['/api/health', '/api/auth/login', '/api/auth/logout', '/api/auth/providers', '/api/auth/google', '/api/auth/google/callback'];
+
+  // what the sign-in page needs to know: is Google offered, and is this device already signed in
+  app.get('/api/auth/providers', (c) => {
+    const s = readSession(getCookie(c, COOKIE), d.sessionSecret, now());
+    return c.json({ google: !!d.google, signedIn: !!s && d.users.some((u) => u.email === s.email) && s.version === versions.get(s.email) });
+  });
+  app.get('/api/auth/google', (c) => {
+    if (!d.google) return err(c, 404, 'not_found', 'Google sign-in is not set up');
+    const { url, cookie } = startGoogle(d.google, d.sessionSecret, now());
+    setCookie(c, FLOW_COOKIE, cookie, { httpOnly: true, sameSite: 'Lax', secure: d.secureCookies, path: '/api/auth', maxAge: FLOW_SECONDS });
+    return c.redirect(url, 302);
+  });
+  app.get('/api/auth/google/callback', async (c) => {
+    const flow = getCookie(c, FLOW_COOKIE);
+    deleteCookie(c, FLOW_COOKIE, { path: '/api/auth' });
+    if (!d.google) return err(c, 404, 'not_found', 'Google sign-in is not set up');
+    if (c.req.query('error')) return c.redirect('/login?error=google_cancelled', 302);
+    let email: string;
+    try { email = await finishGoogle(d.google, d.sessionSecret, now(), { code: c.req.query('code') || '', state: c.req.query('state') || '', cookie: flow }); }
+    catch (e) { console.error('FLOW HQ Google sign-in failed:', (e as Error).message); return c.redirect('/login?error=google_failed', 302); }
+    const u = d.users.find((x) => x.email === email);   // only the people on our own list get in
+    if (!u) return c.redirect('/login?error=not_allowed', 302);
+    startSession(c, u);
+    return c.redirect('/', 302);
+  });
+
   app.post('/api/auth/login', async (c) => {
     const body = z.object({ email: z.string().min(3).max(200), password: z.string().min(1).max(200) }).parse(await c.req.json());
     const email = body.email.trim().toLowerCase();
@@ -78,18 +110,25 @@ export function createApp(d: AppDeps) {
     const u = d.users.find((x) => x.email === email);
     if (!u || !verifyPassword(body.password, u.passwordHash)) { loginFailed(key); return err(c, 401, 'bad_login', 'Email or password is not correct'); }
     loginSucceeded(key);
-    setCookie(c, COOKIE, signSession(u.email, d.sessionSecret), { httpOnly: true, sameSite: 'Lax', secure: d.secureCookies, path: '/', maxAge: 12 * 3600 });
+    startSession(c, u);
     return c.json({ user: viewerOf(u) });
   });
   app.post('/api/auth/logout', (c) => { deleteCookie(c, COOKIE, { path: '/' }); return c.json({ ok: true }); });
 
   app.use('/api/*', async (c, next) => {
-    if (c.req.path === '/api/health' || c.req.path === '/api/auth/login' || c.req.path === '/api/auth/logout') return next();
-    const email = readSession(getCookie(c, COOKIE), d.sessionSecret, now());
-    const u = email ? d.users.find((x) => x.email === email) : undefined;
-    if (!u) return err(c, 401, 'signed_out', 'Please sign in');
+    if (PUBLIC.includes(c.req.path)) return next();
+    const s = readSession(getCookie(c, COOKIE), d.sessionSecret, now());
+    const u = s ? d.users.find((x) => x.email === s.email) : undefined;
+    if (!s || !u || s.version !== versions.get(u.email)) return err(c, 401, 'signed_out', 'Please sign in');
     c.set('user', u);
+    // keep a device that is in use signed in: renew the cookie at most once a day
+    if (c.req.path !== '/api/auth/logout-all' && s.expires - now() < (SESSION_DAYS - 1) * DAY_MS) startSession(c, u);
     await next();
+  });
+  app.post('/api/auth/logout-all', (c) => {
+    versions.bump(c.get('user').email);
+    deleteCookie(c, COOKIE, { path: '/' });
+    return c.json({ ok: true });
   });
 
   app.get('/api/me', async (c) => {

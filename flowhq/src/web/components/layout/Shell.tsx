@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { NavLink, useNavigate, useLocation } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
-import { Check, ChevronDown, ChevronLeft, ChevronRight, ChevronsUpDown, Ellipsis, LogOut, Plus, Search, Trash2 } from 'lucide-react';
+import { Check, ChevronDown, ChevronLeft, ChevronRight, ChevronsUpDown, Ellipsis, LogOut, MonitorSmartphone, Plus, Search, Trash2 } from 'lucide-react';
 import { MOBILE_TABS, MODULES, NAV_GROUPS } from '@core/registry';
 import { BRAND } from '@core/brand';
 import type { ModuleKey } from '@core/domain';
@@ -95,6 +95,31 @@ function RemoveWorkspace({ target, currentId, mainId, onClose }: { target: { id:
         {err && <p className="text-[12.5px] text-bad" role="alert">{err}</p>}
         <div className="modal-actions flex justify-end gap-2"><Button type="button" variant="ghost" onClick={onClose} disabled={busy}>Cancel</Button><Button type="submit" variant="danger" loading={busy} disabled={!match}>Delete workspace</Button></div>
       </form>
+    </Modal>
+  );
+}
+
+// Ends this login's remembered session on every phone and computer (for a lost or shared device).
+function SignOutEverywhere({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const [busy, setBusy] = useState(false);
+  const nav = useNavigate();
+  const qc = useQueryClient();
+  const toast = useToast();
+  const go = async () => {
+    setBusy(true);
+    try { await api('/auth/logout-all', { method: 'POST' }); qc.clear(); onClose(); nav('/login'); }
+    catch (e) { toast('bad', (e as Error).message); }
+    finally { setBusy(false); }
+  };
+  return (
+    <Modal open={open} onClose={onClose} label="Sign out of all devices" className="max-w-md">
+      <div className="space-y-4 p-6">
+        <div>
+          <h2 className="font-display text-lg font-semibold">Sign out of all devices?</h2>
+          <p className="mt-1 text-[13px] text-fg-2">Every phone and computer signed in with your account, including this one, will have to sign in again. Use this if a device is lost.</p>
+        </div>
+        <div className="modal-actions flex justify-end gap-2"><Button variant="ghost" onClick={onClose} disabled={busy}>Cancel</Button><Button variant="danger" onClick={go} loading={busy}>Sign out everywhere</Button></div>
+      </div>
     </Modal>
   );
 }
@@ -240,6 +265,7 @@ function MoreSheet({ open, onClose, tabs, onSearch, onSignOut }: { open: boolean
   const { ws, me, tt } = useWs();
   const nav = useNavigate();
   const [adding, setAdding] = useState(false);
+  const [everywhere, setEverywhere] = useState(false);
   const inTabs = new Set(tabs.map((t) => t.module));
   const on = (m: ModuleKey) => ws.modules.includes(m) && MODULES[m].page !== null && !inTabs.has(m) && m !== 'dashboard';
   const grouped = new Set<ModuleKey>(NAV_GROUPS.flatMap((x) => x.modules));
@@ -285,8 +311,12 @@ function MoreSheet({ open, onClose, tabs, onSearch, onSignOut }: { open: boolean
             </ul>
           </section>
         )}
-        <ul className="overflow-hidden rounded-2xl border border-line bg-surface"><li><button type="button" className={cn(row, 'text-bad')} onClick={() => { onClose(); onSignOut(); }}><LogOut className="h-5 w-5" strokeWidth={1.75} />Sign out</button></li></ul>
+        <ul className="divide-y divide-line overflow-hidden rounded-2xl border border-line bg-surface">
+          <li><button type="button" className={cn(row, 'text-bad')} onClick={() => { onClose(); onSignOut(); }}><LogOut className="h-5 w-5" strokeWidth={1.75} />Sign out</button></li>
+          <li><button type="button" className={cn(row, 'text-fg-2')} onClick={() => { onClose(); setEverywhere(true); }}><MonitorSmartphone className="h-5 w-5" strokeWidth={1.75} />Sign out of all devices</button></li>
+        </ul>
       </Sheet>
+      <SignOutEverywhere open={everywhere} onClose={() => setEverywhere(false)} />
       <AddWorkspace open={adding} onClose={() => setAdding(false)} />
     </>
   );
@@ -297,6 +327,7 @@ export function Shell({ children }: { children: ReactNode }) {
   const [palette, setPalette] = useState(false);
   const [more, setMore] = useState(false);
   const [typing, setTyping] = useState(false);
+  const [everywhere, setEverywhere] = useState(false);
   const [scrolled, setScrolled] = useState(false);
   const nav = useNavigate();
   const loc = useLocation();
@@ -365,7 +396,8 @@ export function Shell({ children }: { children: ReactNode }) {
               <Avatar text={initials(me.user.name)} size={28} />
               <div className="leading-tight"><div className="text-[13px] font-medium">{me.user.name}</div><div className="text-[12px] capitalize text-muted">{me.user.role}</div></div>
             </div>
-            <button onClick={signOut} className="rounded-lg p-2 text-fg-2 transition-colors hover:bg-surface hover:text-fg" aria-label="Sign out"><LogOut className="h-[18px] w-[18px]" /></button>
+            <button onClick={() => setEverywhere(true)} className="rounded-lg p-2 text-fg-2 transition-colors hover:bg-surface hover:text-fg" aria-label="Sign out of all devices" title="Sign out of all devices"><MonitorSmartphone className="h-[18px] w-[18px]" /></button>
+            <button onClick={signOut} className="rounded-lg p-2 text-fg-2 transition-colors hover:bg-surface hover:text-fg" aria-label="Sign out" title="Sign out"><LogOut className="h-[18px] w-[18px]" /></button>
           </div>
         </header>
         <main onScroll={(e) => { const s = e.currentTarget.scrollTop > 6; if (s !== scrolled) setScrolled(s); }} className="relative z-10 min-h-0 flex-1 overflow-y-auto overscroll-y-contain pb-[calc(var(--tabbar-h)+max(0.625rem,env(safe-area-inset-bottom)))] transition-[padding] duration-300 lg:pb-0 print:overflow-visible print:pb-0">{children}</main>
@@ -373,6 +405,7 @@ export function Shell({ children }: { children: ReactNode }) {
       <TabBar tabs={tabs} moreActive={moreActive} onMore={() => setMore(true)} hidden={barHidden} />
       <MoreSheet open={more} onClose={() => setMore(false)} tabs={tabs} onSearch={() => setPalette(true)} onSignOut={signOut} />
       <CommandPalette open={palette} onClose={() => setPalette(false)} />
+      <SignOutEverywhere open={everywhere} onClose={() => setEverywhere(false)} />
     </div>
   );
 }

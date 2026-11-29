@@ -7,3 +7,4 @@ test-results/
 tests/e2e/screenshots/
 config/booking-tokens.json
 config/audit-outbox/
+config/session-versions.json

@@ -32,7 +32,7 @@ describe('only /api/booking/* is exempt from the cookie and CSRF checks', () => 
   it('every route the app registers is protected: booking routes by token, everything else by a session (generated from the real route table)', async () => {
     const routes = fx.app.routes.filter((r) => r.method !== 'ALL' && r.path.startsWith('/api/') && !/\/\*$/.test(r.path));
     expect(routes.length).toBeGreaterThan(40);   // not an empty loop
-    const open = ['/api/health', '/api/auth/login', '/api/auth/logout'];
+    const open = ['/api/health', '/api/auth/login', '/api/auth/logout', '/api/auth/providers', '/api/auth/google', '/api/auth/google/callback'];   // the sign-in door itself (google-login.test.ts)
     let booking = 0; let staff = 0;
     for (const r of routes) {
       if (open.includes(r.path)) continue;
@@ -86,7 +86,7 @@ describe('the service token never reaches the browser', () => {
 describe('staff sessions', () => {
   it('an expired, tampered or unknown-user session is refused', async () => {
     const secret = 'test-session-secret-0123456789abcdef-xyz'; const get = (cookie: string) => raw('/api/w/demo-physio/schedule/overview', { headers: { cookie: `fhq_session=${cookie}` } });
-    expect((await get(signSession('admin@test', secret, NOW - 13 * 3600000))).status).toBe(401);          // older than the 12-hour session
+    expect((await get(signSession('admin@test', secret, NOW - 181 * 86400000))).status).toBe(401);        // unused for longer than a remembered session lasts
     expect((await get(signSession('ghost@test', secret, NOW))).status).toBe(401);                          // a validly signed cookie for a user that does not exist
     expect((await get(signSession('admin@test', 'a-different-secret-0123456789abcdef-xx', NOW))).status).toBe(401);   // signed with the wrong secret
     const good = signSession('admin@test', secret, NOW); expect((await get(good)).status).toBe(200); expect((await get(good.slice(0, -2) + 'xx')).status).toBe(401);
