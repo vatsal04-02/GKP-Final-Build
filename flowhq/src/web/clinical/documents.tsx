@@ -101,47 +101,53 @@ export function PrescriptionDocument({ clinic, rx, patient, imageUrl }: { clinic
   );
 }
 
-export function InvoiceDocument({ clinic, inv, patient }: { clinic: ClinicProfile; inv: Invoice; patient: Pick<Patient, 'name' | 'patientId' | 'phone' | 'address'> }) {
-  const words = amountInWords(inv.totalPaise);
+// The invoice prints as the clinic's receipt-book slip: the top half of an A4 sheet, every field filled from the saved record.
+// It says RECEIPT ("received with thanks") only when money was actually received; otherwise it is an INVOICE for the amount due.
+const Line = ({ k, v }: { k?: string; v: ReactNode }) => <div className="flex min-h-[8mm] items-end gap-2">{k && <span className="shrink-0">{k}</span>}<span className="min-w-0 flex-1 break-words border-b border-dotted border-black px-1 font-semibold">{v || '\u00a0'}</span></div>;
+export function InvoiceDocument({ clinic, inv, patient, printedBy }: { clinic: ClinicProfile; inv: Invoice; patient: Pick<Patient, 'name' | 'patientId'>; printedBy?: string }) {
+  const isVoid = inv.status === 'void';
+  const received = !isVoid && inv.paidPaise > 0;
+  const amount = received ? inv.paidPaise : inv.totalPaise;
+  const words = amountInWords(amount);
   const live = inv.payments.filter((p) => !p.voided);
-  const label = { paid: 'PAID', partial: 'PART PAID', unpaid: 'UNPAID', void: 'VOID' }[inv.paymentStatus];
+  const doctor = clinic.clinicians.find((c) => c.name.trim().toLowerCase() === inv.createdBy.trim().toLowerCase())?.name || '';
+  const items = inv.lines.map((l, i) => (i === 0 && inv.sessionFrom
+    ? `${l.description}, ${fdate(inv.sessionFrom)} to ${fdate(inv.sessionTo)}, ${l.qty} day${l.qty === 1 ? '' : 's'} × ${rs(l.unitPaise)}`
+    : `${l.description} (${l.qty} × ${rs(l.unitPaise)})`));
+  if (inv.discountPaise > 0) items.push(`Less discount ${rs(inv.discountPaise)}`);
+  if (inv.taxPaise > 0) items.push(`${inv.taxLabel || 'Tax'} (${inv.taxRateBp / 100}%) ${rs(inv.taxPaise)}`);
   return (
-    <article className="paper relative text-[10.5pt]" aria-label="Invoice">
-      <Letterhead clinic={clinic} big />
-      <div className="keep mt-2 text-center text-[13pt] font-bold uppercase tracking-[0.35em]">Invoice</div>
-      <div className="keep mt-3 grid grid-cols-1 gap-x-6 gap-y-2 print:grid-cols-2 sm:grid-cols-2">
-        <Cell k="Invoice No.:" v={<b>{inv.invoiceNo}</b>} /><Cell k="Date:" v={fdate(inv.date)} />
-        <Cell k="Patient:" v={patient.name} /><Cell k="Patient ID:" v={patient.patientId} />
-        <Cell k="Contact:" v={patient.phone} /><Cell k="Address:" v={patient.address} />
-        {inv.sessionFrom && <><Cell k="Treatment period:" v={`${fdate(inv.sessionFrom)} to ${fdate(inv.sessionTo)}`} /><Cell k="Per day charge:" v={inv.lines[0] ? rs(inv.lines[0].unitPaise) : ''} /></>}
-      </div>
-      <table className="mt-4 w-full border-collapse text-[10.5pt]">
-        <thead><tr className="border-y-2 border-black text-left text-[9.5pt] uppercase tracking-wide"><th className="w-8 py-1.5">#</th><th className="py-1.5">Service / treatment</th><th className="w-20 py-1.5 text-right">{inv.sessionFrom ? 'Days / Qty' : 'Qty'}</th><th className="w-28 py-1.5 text-right">Unit price</th><th className="w-28 py-1.5 text-right">Amount</th></tr></thead>
-        <tbody>{inv.lines.map((l) => <tr key={l.lineNo} className="keep border-b border-black/30 align-top"><td className="py-1.5">{l.lineNo}</td><td className="whitespace-pre-wrap break-words py-1.5 pr-2">{l.description}</td><td className="num py-1.5 text-right">{l.qty}</td><td className="num py-1.5 text-right">{rs(l.unitPaise)}</td><td className="num py-1.5 text-right">{rs(l.totalPaise)}</td></tr>)}</tbody>
-      </table>
-      <div className="keep mt-3 flex justify-end">
-        <table className="w-[78mm] border-collapse text-[10.5pt]"><tbody>
-          <tr><td className="py-0.5">Subtotal</td><td className="num py-0.5 text-right">{rs(inv.subtotalPaise)}</td></tr>
-          {inv.discountPaise > 0 && <tr><td className="py-0.5">Discount</td><td className="num py-0.5 text-right">− {rs(inv.discountPaise)}</td></tr>}
-          {inv.taxPaise > 0 && <tr><td className="py-0.5">{inv.taxLabel || 'Tax'} ({inv.taxRateBp / 100}%)</td><td className="num py-0.5 text-right">{rs(inv.taxPaise)}</td></tr>}
-          <tr className="border-t-2 border-black text-[12pt] font-bold"><td className="py-1">Total</td><td className="num py-1 text-right">{rs(inv.totalPaise)}</td></tr>
-          <tr><td className="py-0.5">Amount paid</td><td className="num py-0.5 text-right">{rs(inv.paidPaise)}</td></tr>
-          <tr className="border-t border-black font-bold"><td className="py-0.5">Balance due</td><td className="num py-0.5 text-right">{rs(inv.balancePaise)}</td></tr>
-        </tbody></table>
-      </div>
-      {words && <p className="keep mt-3 text-[10pt]"><b>Amount in words:</b> {words}</p>}
-      <div className="keep mt-3 flex items-start justify-between gap-4 text-[10pt]">
-        <div className="min-w-0"><b>Payment status:</b> <span className="ml-1 inline-block border-2 border-black px-2 py-px font-bold tracking-wider">{label}</span>
-          {live.length > 0 && <ul className="mt-1.5 list-none p-0 text-[9.5pt]">{live.map((p) => <li key={p.paymentId}>{fdate(p.paidOn)} · {p.method}{p.reference ? ` (${p.reference})` : ''} · {rs(p.amountPaise)}</li>)}</ul>}
-          {inv.status === 'void' && <p className="mt-1.5 font-semibold">This invoice has been voided{inv.voidReason ? `: ${inv.voidReason}` : ''}.</p>}
+    <article className="paper receipt relative text-[11pt]" aria-label={received ? 'Receipt' : 'Invoice'}>
+      <div className="flex min-h-[137mm] flex-col border-b border-dashed border-black/60 pb-3">
+        <header className="keep flex items-center justify-center gap-3 text-center">
+          <img src={`/brand/gkp-cross.png?v=${BRAND_V}`} alt="" className="h-[13mm] w-auto shrink-0" />
+          <h1 className="font-display text-[19pt] font-bold uppercase leading-none tracking-wide">{clinic.name}</h1>
+        </header>
+        <div className="mt-1 text-center text-[9.5pt] font-semibold leading-snug">Address: {clinic.address}{clinic.phones.length > 0 && <><br />Mobile: {clinic.phones.join(', ')}</>}</div>
+        <div className="keep mt-2 text-center"><span className="inline-block rounded border-2 border-black px-4 py-0.5 text-[11.5pt] font-bold uppercase tracking-[0.2em]">{isVoid ? 'Void' : received ? 'Receipt' : 'Invoice'}</span></div>
+        <div className="mt-2 flex items-end justify-between gap-4"><span>{received ? 'Receipt' : 'Invoice'} No.: <b>{inv.invoiceNo}</b></span><span>Date: <b>{fdate(inv.date)}</b></span></div>
+        <Line k={received ? 'Received with thanks from' : 'Amount due from'} v={`${patient.name} (${patient.patientId})`} />
+        <Line k="Rupees (in words)" v={words?.replace(/ Rupees?(?= )/, '')} />
+        <Line k="On account of" v={items[0]} />
+        {items.slice(1).map((t, i) => <Line key={i} v={t} />)}
+        {received && <Line k="Paid by" v={live.map((p) => `${p.method}${p.reference ? ` (${p.reference})` : ''} ${rs(p.amountPaise)} on ${fdate(p.paidOn)}`).join(', ')} />}
+        {inv.notes && <Line k="Note" v={inv.notes} />}
+        {isVoid && <p className="mt-2 font-bold">This invoice has been voided{inv.voidReason ? `: ${inv.voidReason}` : ''}. It is not a valid receipt.</p>}
+        <div className="keep mt-auto flex items-end justify-between gap-4 pt-4">
+          <div>
+            <div className="inline-flex items-stretch border-2 border-black text-[13pt] font-bold"><span className="bg-black px-2 py-1 text-white [print-color-adjust:exact] [-webkit-print-color-adjust:exact]">Rs.</span><span className="num min-w-[34mm] px-3 py-1">{rs(amount).replace('₹', '')}</span></div>
+            {received && inv.balancePaise > 0 && <div className="mt-1 text-[10pt] font-semibold">Balance due: {rs(inv.balancePaise)} (bill total {rs(inv.totalPaise)})</div>}
+          </div>
+          <div className="w-[74mm] max-w-full text-center text-[10pt]">
+            <div className="font-bold uppercase">{clinic.name}</div>
+            <div className="h-[11mm] border-b border-black" />
+            <div className="mt-1">Authorised Signatory</div>
+            {doctor && <div className="font-semibold">{doctor}</div>}
+            {printedBy && printedBy.trim().toLowerCase() !== doctor.toLowerCase() && <div className="text-[8.5pt]">Printed by: {printedBy}</div>}
+          </div>
         </div>
       </div>
-      {inv.notes && <p className="keep mt-3 whitespace-pre-wrap text-[10pt]"><b>Notes:</b> {inv.notes}</p>}
-      <div className="keep mt-10">
-        <div className="flex justify-end"><div className="w-[68mm] max-w-full text-center text-[10pt]"><div className="h-[14mm] border-b border-black" /><div className="mt-1 font-semibold">Authorised Signatory</div><div className="text-[9pt]">{clinic.name}</div></div></div>
-        <Footer clinic={clinic} rich />
-      </div>
-      {inv.status === 'void' && <div aria-hidden="true" className="pointer-events-none absolute inset-0 flex items-center justify-center"><span className="-rotate-[24deg] border-[6px] border-black/25 px-8 py-2 font-display text-[64pt] font-bold tracking-widest text-black/20">VOID</span></div>}
+      {isVoid && <div aria-hidden="true" className="pointer-events-none absolute inset-0 flex items-center justify-center"><span className="-rotate-[18deg] border-[6px] border-black/25 px-8 py-2 font-display text-[54pt] font-bold tracking-widest text-black/20">VOID</span></div>}
     </article>
   );
 }

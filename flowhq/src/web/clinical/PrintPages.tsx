@@ -77,7 +77,7 @@ export function PrintPrescription() {
 }
 
 export function PrintInvoice() {
-  const { ws } = useWs(); const { invoiceNo = '' } = useParams();
+  const { ws, me } = useWs(); const { invoiceNo = '' } = useParams();
   const clinic = useClinic();
   const inv = useQuery({ queryKey: ['invoice', ws.id, invoiceNo], queryFn: () => api<Invoice>(wsPath(ws.id, `/invoices/${invoiceNo}`)) });
   const pt = useQuery({ queryKey: ['patient', ws.id, inv.data?.patientId], queryFn: () => api<PatientProfile>(wsPath(ws.id, `/patients/${inv.data!.patientId}`)), enabled: !!inv.data });
@@ -85,7 +85,7 @@ export function PrintInvoice() {
   const ready = !!(inv.data && pt.data && clinic.data);
   return (
     <Frame title={`Invoice ${invoiceNo}`} back={`/w/${ws.id}/invoices/${invoiceNo}`} ready={ready}>
-      {err ? <ErrorState error={err} /> : !ready ? <Loading /> : <InvoiceDocument clinic={clinic.data!} inv={inv.data!} patient={pt.data!.patient} />}
+      {err ? <ErrorState error={err} /> : !ready ? <Loading /> : <InvoiceDocument clinic={clinic.data!} inv={inv.data!} patient={pt.data!.patient} printedBy={me.user.clinician || me.user.name} />}
     </Frame>
   );
 }

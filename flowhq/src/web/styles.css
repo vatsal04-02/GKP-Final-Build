@@ -133,6 +133,8 @@ a, button, [role='tab'], summary, label { touch-action: manipulation; }
 /* Phone: the sheet shrinks to the screen instead of running off it (print is unaffected: A4 rules above and below) */
 @media screen and (max-width: 640px) { .paper { min-height: 0; padding: 5mm 4mm; } }
 @page { size: A4; margin: 10mm; }
+/* The receipt slip takes only the top half of the sheet, on screen and on paper */
+.paper.receipt { min-height: 0; }
 /* The patient register prints on A4 landscape (named page), one patient per line, headings repeated on every page, rows never split. */
 @page register { size: A4 landscape; margin: 8mm; }
 .register-print { page: register; color: #111; font-size: 7pt; line-height: 1.25; }
