@@ -109,6 +109,8 @@ services:
       - GRIST_DEFAULT_EMAIL=${GRIST_ADMIN_EMAIL}
       - GRIST_SINGLE_ORG=${GRIST_TEAM_NAME}
       - GRIST_FORCE_LOGIN=true
+      # Without this Grist answers "not yet configured" and sends every page, including sign-in, to /boot.
+      - GRIST_IN_SERVICE=true
       - GRIST_SANDBOX_FLAVOR=${GRIST_SANDBOX_FLAVOR:-gvisor}
       # Google sign-in (OIDC). Redirect URI to register in Google Cloud:
       #   https://<GRIST_DOMAIN>/oauth2/callback
