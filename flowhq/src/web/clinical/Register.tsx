@@ -11,7 +11,7 @@ import { Page } from '../components/layout/Shell';
 import { Facts, AddButton, Avatar, Badge, Button, Card, Input, Segmented, Select, Textarea } from '../components/ui/primitives';
 import { Drawer, EmptyState, ErrorState, Modal, Sheet, SkeletonRows, useToast } from '../components/ui/feedback';
 import { initials } from '../lib/format';
-import { Field, PaymentBadge, errText, fdate, rs, useDebounced, useToday } from './common';
+import { csvCell, Field, PaymentBadge, errText, fdate, rs, useDebounced, useToday } from './common';
 import { RegisterPrint } from './RegisterPrint';
 
 type SortKey = 'serial' | 'name' | 'registered' | 'billed' | 'outstanding' | 'latestVisit' | 'followUp';
@@ -19,7 +19,6 @@ const MARK: Record<VisitStatus, { glyph: string; cls: string; label: string }> =
 const DAY = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
 const addDays = (d: string, n: number) => new Date(Date.parse(`${d}T00:00:00Z`) + n * 86400000).toISOString().slice(0, 10);
 const mondayOf = (d: string) => addDays(d, -((new Date(`${d}T00:00:00Z`).getUTCDay() + 6) % 7));
-const csvCell = (v: unknown) => { let s = String(v ?? ''); if (/^[=+\-@\t\r]/.test(s)) s = `'${s}`; return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };   // a leading = + - @ would run as a spreadsheet formula
 
 export default function Register() {
   const { ws } = useWs();

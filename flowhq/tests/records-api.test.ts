@@ -224,10 +224,28 @@ describe('end to end over HTTP', () => {
     expect((await call(admin, `/payments/PAY-000002/void`, 'POST', { reason: 'bounced' })).json.paymentStatus).toBe('partial');
     expect((await call(staff, `/patients/${patientId}`)).json.patient).toMatchObject({ billedPaise: 200000, paidPaise: 50000, outstandingPaise: 150000 });
   });
+  it('invoice for a treatment period: dates kept, both or neither, end not before start', async () => {
+    const body = { patientId, date: '2026-10-07', lines: [{ description: 'Physiotherapy', qty: 9, unitPaise: 60000 }], discountPaise: 0, applyTax: false, notes: '', idemKey: 'http-period-0001', sessionFrom: '2026-10-01', sessionTo: '2026-10-10' };
+    const r = await call(staff, '/invoices', 'POST', body);
+    expect(r.status).toBe(201); expect([r.json.invoice.sessionFrom, r.json.invoice.sessionTo, r.json.invoice.totalPaise]).toEqual(['2026-10-01', '2026-10-10', 540000]);
+    for (const [k, sessionFrom, sessionTo] of [['a', '2026-10-10', '2026-10-01'], ['b', '2026-10-01', ''], ['c', '', '2026-10-01'], ['d', '2026-02-30', '2026-03-05'], ['e', '2025-01-01', '2026-10-01']] as const)
+      expect((await call(staff, '/invoices', 'POST', { ...body, idemKey: `http-period-bad-${k}`, sessionFrom, sessionTo })).json.error.code).toBe('invalid_period');
+    expect((await call(admin, `/invoices/${r.json.invoice.invoiceNo}/void`, 'POST', { reason: 'test only' })).status).toBe(200);   // keeps the dues checked elsewhere unchanged
+    expect((await call(staff, `/invoices/${invoiceNo}`)).json).toMatchObject({ sessionFrom: null, sessionTo: null });
+  });
   it('attendance', async () => {
     expect((await call(staff, '/visits', 'PUT', { patientId, date: '2026-10-07', status: 'Attended' })).json.visit.status).toBe('Attended');
     expect((await call(staff, '/visits?week=2026-10-07')).json.rows[0].cells['2026-10-07'].status).toBe('Attended');
     expect((await call(staff, '/visits', 'PUT', { patientId, date: '2026-10-07', status: 'Nope' })).status).toBe(400);
+  });
+  it('monthly collections: net of voided payments, by month; a doctor login sees only their own', async () => {
+    const all = (await call(staff, '/collections?month=2026-10')).json;
+    expect([all.totalPaise, all.rows.length, all.doctors.at(-1).name, all.doctors.at(-1).amountPaise]).toEqual([50000, 1, 'Other (front desk / admin)', 50000]);   // the voided 1,500 is not counted
+    expect((await call(staff, '/collections?month=2026-09')).json.totalPaise).toBe(0);
+    const own = (await call(doctor, '/collections?month=2026-10')).json;
+    expect([own.totalPaise, own.rows, own.doctors.map((d: { name: string }) => d.name)]).toEqual([0, [], ['Dr. Mahesh Tiwari']]);
+    expect((await call(doctor, '/collections?month=2026-10&doctor=Dr.%20Sandeep%20Tiwari')).json.doctors.map((d: { name: string }) => d.name)).toEqual(['Dr. Mahesh Tiwari']);
+    for (const m of ['', '2026-13', '2026-1']) expect((await call(staff, `/collections?month=${m}`)).status).toBe(400);
   });
   it('clinic letterhead comes from config; no key, doc id or password hash reaches the browser', async () => {
     const c = (await call(staff, '/clinic')).json;

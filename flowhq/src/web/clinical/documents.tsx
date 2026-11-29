@@ -1,7 +1,7 @@
 // Printable A4 documents: the prescription / treatment sheet and the invoice. Plain black-on-white (readable in black-and-white
 // printing); the page chrome (buttons, nav) is never part of these components. Clinic identity comes from the server (config/clinic.json).
 import type { ReactNode } from 'react';
-import type { ClinicProfile, Invoice, Patient, Prescription } from '@core/clinical';
+import type { ClinicProfile, Collections, Invoice, Patient, Prescription, QrCollections } from '@core/clinical';
 import { amountInWords } from '@core/money';
 import { fdate, rs } from './common';
 
@@ -113,9 +113,10 @@ export function InvoiceDocument({ clinic, inv, patient }: { clinic: ClinicProfil
         <Cell k="Invoice No.:" v={<b>{inv.invoiceNo}</b>} /><Cell k="Date:" v={fdate(inv.date)} />
         <Cell k="Patient:" v={patient.name} /><Cell k="Patient ID:" v={patient.patientId} />
         <Cell k="Contact:" v={patient.phone} /><Cell k="Address:" v={patient.address} />
+        {inv.sessionFrom && <><Cell k="Treatment period:" v={`${fdate(inv.sessionFrom)} to ${fdate(inv.sessionTo)}`} /><Cell k="Per day charge:" v={inv.lines[0] ? rs(inv.lines[0].unitPaise) : ''} /></>}
       </div>
       <table className="mt-4 w-full border-collapse text-[10.5pt]">
-        <thead><tr className="border-y-2 border-black text-left text-[9.5pt] uppercase tracking-wide"><th className="w-8 py-1.5">#</th><th className="py-1.5">Service / treatment</th><th className="w-14 py-1.5 text-right">Qty</th><th className="w-28 py-1.5 text-right">Unit price</th><th className="w-28 py-1.5 text-right">Amount</th></tr></thead>
+        <thead><tr className="border-y-2 border-black text-left text-[9.5pt] uppercase tracking-wide"><th className="w-8 py-1.5">#</th><th className="py-1.5">Service / treatment</th><th className="w-20 py-1.5 text-right">{inv.sessionFrom ? 'Days / Qty' : 'Qty'}</th><th className="w-28 py-1.5 text-right">Unit price</th><th className="w-28 py-1.5 text-right">Amount</th></tr></thead>
         <tbody>{inv.lines.map((l) => <tr key={l.lineNo} className="keep border-b border-black/30 align-top"><td className="py-1.5">{l.lineNo}</td><td className="whitespace-pre-wrap break-words py-1.5 pr-2">{l.description}</td><td className="num py-1.5 text-right">{l.qty}</td><td className="num py-1.5 text-right">{rs(l.unitPaise)}</td><td className="num py-1.5 text-right">{rs(l.totalPaise)}</td></tr>)}</tbody>
       </table>
       <div className="keep mt-3 flex justify-end">
@@ -141,6 +142,26 @@ export function InvoiceDocument({ clinic, inv, patient }: { clinic: ClinicProfil
         <Footer clinic={clinic} rich />
       </div>
       {inv.status === 'void' && <div aria-hidden="true" className="pointer-events-none absolute inset-0 flex items-center justify-center"><span className="-rotate-[24deg] border-[6px] border-black/25 px-8 py-2 font-display text-[64pt] font-bold tracking-widest text-black/20">VOID</span></div>}
+    </article>
+  );
+}
+
+export function CollectionsDocument({ clinic, title, data, qr }: { clinic: ClinicProfile; title: string; data: Collections; qr: QrCollections | null }) {
+  const head = 'border-y-2 border-black text-left text-[9.5pt] uppercase tracking-wide'; const row = 'keep border-b border-black/30 align-top';
+  return (
+    <article className="paper text-[10.5pt]" aria-label="Monthly collections">
+      <Letterhead clinic={clinic} big />
+      <div className="keep mt-2 text-center text-[12pt] font-bold uppercase tracking-[0.2em]">Collections: {title}</div>
+      <table className="mt-3 w-full border-collapse">
+        <thead><tr className={head}><th className="py-1.5">Doctor</th><th className="w-24 py-1.5 text-right">Payments</th><th className="w-36 py-1.5 text-right">Net collected</th></tr></thead>
+        <tbody>{data.doctors.map((d) => <tr key={d.name} className={row}><td className="py-1.5">{d.name}</td><td className="num py-1.5 text-right">{d.count}</td><td className="num py-1.5 text-right">{rs(d.amountPaise)}</td></tr>)}
+          <tr className="keep border-b-2 border-black font-bold"><td className="py-1.5">Total</td><td className="num py-1.5 text-right">{data.rows.length}</td><td className="num py-1.5 text-right">{rs(data.totalPaise)}</td></tr></tbody>
+      </table>
+      {qr && qr.doctors.length > 0 && <div className="keep mt-3 text-[10pt]"><b>Appointment payments by UPI QR (separate, not included above):</b> {qr.doctors.map((d) => `${d.name} ${rs(d.amountPaise)}`).join(' · ')}</div>}
+      {data.rows.length > 0 && <table className="mt-4 w-full border-collapse text-[9.5pt]">
+        <thead><tr className={head}><th className="py-1">Date</th><th className="py-1">Invoice</th><th className="py-1">Patient</th><th className="py-1">Doctor</th><th className="py-1">Method</th><th className="py-1 text-right">Amount</th></tr></thead>
+        <tbody>{data.rows.map((r) => <tr key={r.paymentId} className={row}><td className="py-1 pr-2">{fdate(r.paidOn)}</td><td className="py-1 pr-2">{r.invoiceNo}</td><td className="py-1 pr-2">{r.patientName}</td><td className="py-1 pr-2">{r.doctor}</td><td className="py-1 pr-2">{r.method}</td><td className="num py-1 text-right">{rs(r.amountPaise)}</td></tr>)}</tbody>
+      </table>}
     </article>
   );
 }

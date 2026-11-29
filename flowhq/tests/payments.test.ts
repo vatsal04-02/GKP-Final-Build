@@ -186,9 +186,23 @@ describe('staff review: the only road to PAID', () => {
     const r = await approve(b.id, { utr: '412345678901' }); expect(r.status).toBe(409); expect(r.json.error.code).toBe('utr_already_used'); expect(payRows()[1]!.Status).toBe('REVIEW_REQUIRED'); expect(apptStatus(b.ref).Appt_Stage).toBe('Pending confirmation');
   });
   it('a payment with no screenshot can be approved by staff who saw the money (bank is the authority, not the picture)', async () => { const r = await request(); const id = r.json.payment.payment_id; expect((await approve(id)).status).toBe(200); expect(apptStatus(r.json.payment.payment_ref).Appt_Stage).toBe('Confirmed'); });
-  it('a doctor\'s own login cannot see, view or approve payments; the front desk and admin can', async () => {
-    const { id } = await reviewed(); for (const [m, p, b] of [['GET', '/payments'], ['GET', `/payments/${id}`], ['GET', `/payments/${id}/screenshot`], ['POST', `/payments/${id}/approve`, { received_inr: '500', utr: '412345678901', confirm_receipt: true }]] as Array<[string, string, unknown?]>) expect((await fx.s('mahesh', p, { method: m, ...(b ? { body: b } : {}) })).status, p).toBe(403);
-    expect((await fx.s('none', '/payments')).status).toBe(401); expect((await fx.s('desk', '/payments')).status).toBe(200); expect((await fx.s('admin', '/payments')).status).toBe(200); expect(payRows()[0]!.Status).toBe('REVIEW_REQUIRED');
+  it('a doctor\'s own login sees only their own payments and can never decide on them; the front desk and admin see all', async () => {
+    const { id } = await reviewed(); const row = payRows()[0]!; row.Payee_Key = 'mahesh';   // Dr. Mahesh's appointment, paid into Dr. Mahesh's QR
+    const image = (who: string) => fx.app.request(`/api/w/demo-physio/schedule/payments/${id}/screenshot`, { headers: { cookie: fx.cookies[who]! } });
+    const month = new Date(NOW).toISOString().slice(0, 7);
+    expect((await fx.s('mahesh', '/payments')).json.rows).toHaveLength(1); expect((await fx.s('mahesh', `/payments/${id}`)).status).toBe(200); expect((await image('mahesh')).status).toBe(200);
+    const other = (await fx.s('sandeep', '/payments')).json; expect([other.rows, other.total, other.counts]).toEqual([[], 0, {}]);
+    expect((await fx.s('sandeep', `/payments/${id}`)).status).toBe(404); expect((await image('sandeep')).status).toBe(404);
+    for (const who of ['mahesh', 'sandeep']) for (const [p, b] of [['approve', { received_inr: '500', utr: '412345678901', confirm_receipt: true }], ['reject', { reason: 'not mine' }], ['refund', { reason: 'not mine' }]] as Array<[string, unknown]>)
+      expect((await fx.s(who, `/payments/${id}/${p}`, { method: 'POST', body: b })).status, `${who} ${p}`).toBe(403);
+    expect((await fx.s('badlink', '/payments')).status).toBe(403); expect((await fx.s('badlink', `/payments/collections?month=${month}`)).status).toBe(403);
+    expect(payRows()[0]!.Status).toBe('REVIEW_REQUIRED'); expect((await fx.s('none', '/payments')).status).toBe(401);
+    expect((await approve(id)).status).toBe(200);
+    expect((await fx.s('desk', `/payments/collections?month=${month}`)).json).toMatchObject({ totalPaise: 50000, doctors: [{ name: 'Dr. Mahesh Tiwari', count: 1 }] });
+    expect((await fx.s('mahesh', `/payments/collections?month=${month}`)).json.totalPaise).toBe(50000);
+    expect((await fx.s('sandeep', `/payments/collections?month=${month}`)).json.totalPaise).toBe(0);
+    row.Payee_Key = 'sandeep';   // the same appointment, but the money went into Dr. Sandeep's QR: both doctors see it
+    expect((await fx.s('sandeep', '/payments')).json.rows).toHaveLength(1); expect((await fx.s('mahesh', '/payments')).json.rows).toHaveLength(1);
   });
   it('the screenshot is served only to reviewers, with safe headers, and every view is logged', async () => {
     const { id } = await reviewed(); const res = await fx.app.request(`/api/w/demo-physio/schedule/payments/${id}/screenshot`, { headers: { cookie: fx.cookies.desk! } });
@@ -308,9 +322,9 @@ describe('Payment Management page: the data it needs and who sees it', () => {
     await approve(id); const after = (await fx.s('desk', '/payments')).json; expect(after.totals).toEqual({ collected_inr: '500', collected_count: 1 }); expect(after.counts).toMatchObject({ PAID: 1 });
     expect((await fx.s('desk', '/payments?status=PAID')).json.rows).toHaveLength(1); expect((await fx.s('desk', '/payments?status=CANCELLED')).json.rows).toHaveLength(0);
   });
-  it('the decisions are logged with the signed-in staff identity and a time; a doctor login gets nothing', async () => {
+  it('the decisions are logged with the signed-in staff identity and a time; a doctor login can look at its own but not decide', async () => {
     const { id } = await reviewed(); await approve(id); const d = (await fx.s('desk', `/payments/${id}`)).json; const a = d.events.find((e: { action: string }) => e.action === 'approved'); expect(a.actor).toBe('desk@test'); expect(new Date(a.at).getTime()).toBeGreaterThan(0);
-    expect((await fx.s('mahesh', '/payments')).status).toBe(403); expect((await fx.s('none', '/payments')).status).toBe(401);
+    expect((await fx.s('mahesh', '/payments')).status).toBe(200); expect((await fx.s('mahesh', `/payments/${id}/refund`, { method: 'POST', body: { reason: 'not allowed' } })).status).toBe(403); expect((await fx.s('none', '/payments')).status).toBe(401);
   });
 });
 describe('each doctor has their own QR, chosen by the real clock when the request is made', () => {

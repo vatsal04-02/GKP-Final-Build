@@ -23,7 +23,7 @@ const rxBody = z.object({ rxId: z.string().max(20).optional(), baseVersion: z.nu
 const paise = z.number().int().min(0).max(99_99_99_999_99);
 const paymentBody = z.object({ amountPaise: paise, method: z.enum(PAYMENT_METHODS), reference: text(120), paidOn: date });
 const invoiceBody = z.object({ patientId: z.string().min(1).max(40), date, lines: z.array(z.object({ description: text(200), qty: z.number().int(), unitPaise: paise })).max(30), discountPaise: paise, applyTax: z.boolean(), notes: text(1000),
-  idemKey: z.string().min(8).max(64), payment: paymentBody.optional(), doctor: text(120).optional() });
+  idemKey: z.string().min(8).max(64), payment: paymentBody.optional(), doctor: text(120).optional(), sessionFrom: date.or(z.literal('')).optional(), sessionTo: date.or(z.literal('')).optional() });
 
 export function recordsRoutes(opts: RecordsRouteOptions = {}) {
   const r = new Hono<E>();
@@ -81,6 +81,7 @@ export function recordsRoutes(opts: RecordsRouteOptions = {}) {
     return c.body(img.bytes as unknown as ArrayBuffer, 200, { 'Content-Type': img.mime, 'Cache-Control': 'private, no-store', 'Content-Disposition': 'inline; filename="photo"' });
   });
 
+  r.get('/collections', async (c) => c.json(await svc(c).collections(c.req.query('month') || '', scope(c))));   // a doctor's login: only their own
   r.get('/invoices', async (c) => c.json(await svc(c).listInvoices({ patientId: c.req.query('patient') || undefined, status: c.req.query('status') || undefined, q: c.req.query('q') }, scope(c))));
   r.post('/invoices', async (c) => {
     const body = invoiceBody.parse(await c.req.json()) as InvoiceInput;

@@ -11,6 +11,7 @@ const Schedule = lazy(() => import('./Schedule'));
 const PaymentManagement = lazy(() => import('./PaymentManagement'));
 const PrintPrescription = lazy(() => import('./PrintPages').then((m) => ({ default: m.PrintPrescription })));
 const PrintInvoice = lazy(() => import('./PrintPages').then((m) => ({ default: m.PrintInvoice })));
+const PrintCollections = lazy(() => import('./PrintPages').then((m) => ({ default: m.PrintCollections })));
 
 export const CLINICAL_PAGES: Array<{ module: ModuleKey; path: string; el: ReactElement }> = [
   { module: 'patients', path: 'patients/:patientId?', el: <Register /> },
@@ -25,4 +26,5 @@ export const CLINICAL_PAGES: Array<{ module: ModuleKey; path: string; el: ReactE
 export const PRINT_PAGES: Array<{ module: ModuleKey; path: string; el: ReactElement }> = [
   { module: 'prescriptions', path: 'print/prescription/:rxId', el: <PrintPrescription /> },
   { module: 'invoices', path: 'print/invoice/:invoiceNo', el: <PrintInvoice /> },
+  { module: 'invoices', path: 'print/collections/:month', el: <PrintCollections /> },
 ];

@@ -78,6 +78,7 @@ Saved invoices are final. A mistake is corrected by voiding the invoice (reason 
 | Notes | Text | |
 | Void_Reason | Text | |
 | Idem_Key | Text | duplicate-submission guard |
+| Session_From, Session_To | Date | treatment period, both set or both empty. When set, line 1 is the per-day physiotherapy charge |
 | Created_At, Created_By | DateTime, Text | |
 
 ## Invoice_Lines

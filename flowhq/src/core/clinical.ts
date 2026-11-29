@@ -29,9 +29,23 @@ export interface Payment { paymentId: string; invoiceNo: string; patientId: stri
 export interface Invoice {
   invoiceNo: string; patientId: string; patientName: string; date: string | null; status: 'issued' | 'void'; subtotalPaise: number; discountPaise: number; taxLabel: string; taxRateBp: number; taxPaise: number;
   totalPaise: number; paidPaise: number; balancePaise: number; paymentStatus: PaymentStatus; notes: string; voidReason: string; createdAt: string | null; createdBy: string; lines: InvoiceLine[]; payments: Payment[];
+  sessionFrom: string | null; sessionTo: string | null;   // treatment period; when set, the first line is the per-day charge
 }
-export interface InvoiceInput { patientId: string; doctor?: string; date: string; lines: Array<{ description: string; qty: number; unitPaise: number }>; discountPaise: number; applyTax: boolean; notes: string; idemKey: string;
+export const MAX_SESSION_DAYS = 366;
+// calendar days from one YYYY-MM-DD to another, counting both; 0 when either is missing or the end is before the start
+export function daysInclusive(from: string, to: string): number {
+  const n = Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86400000) + 1;
+  return n > 0 ? n : 0;
+}
+export interface InvoiceInput { sessionFrom?: string; sessionTo?: string; patientId: string; doctor?: string; date: string; lines: Array<{ description: string; qty: number; unitPaise: number }>; discountPaise: number; applyTax: boolean; notes: string; idemKey: string;
   payment?: { amountPaise: number; method: PaymentMethod; reference: string; paidOn: string } }
+
+// ---- money received in one calendar month, by payment date. Voided payments are never counted (net).
+export const OTHER_COLLECTOR = 'Other (front desk / admin)';
+export interface CollectionRow { paymentId: string; paidOn: string; invoiceNo: string; patientId: string; patientName: string; doctor: string; method: PaymentMethod; reference: string; amountPaise: number }
+export interface Collections { month: string; totalPaise: number; doctors: Array<{ name: string; count: number; amountPaise: number; byMethod: Partial<Record<PaymentMethod, number>> }>; rows: CollectionRow[] }
+// appointment payments by UPI QR (Payment Management): a separate record, never added to the invoice totals
+export interface QrCollections { month: string; totalPaise: number; doctors: Array<{ name: string; count: number; amountPaise: number }> }
 
 export interface Visit { patientId: string; date: string; status: VisitStatus; notes: string }
 export interface VisitWeek { weekStart: string; days: string[]; rows: Array<{ patientId: string; name: string; phone: string; cells: Record<string, { status: VisitStatus; notes: string } | null> }> }

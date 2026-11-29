@@ -56,6 +56,7 @@ export function registerStaffPaymentRoutes(r: Hono<any>, h: StaffHelpers) {
   r.get('/schedule/payments/settings', async (c) => c.json(await h.payments(c).settingsView(h.who(c))));
   r.put('/schedule/payments/settings', async (c) => c.json(await h.payments(c).updateSettings(settingsBody.parse(await json(c)).values, h.who(c))));
   r.get('/schedule/payments', async (c) => c.json(await h.payments(c).list({ status: c.req.query('status') || undefined, q: c.req.query('q') || undefined, limit: Number(c.req.query('limit')) || undefined }, h.who(c))));
+  r.get('/schedule/payments/collections', async (c) => c.json(await h.payments(c).collections(c.req.query('month') || '', h.who(c))));
   r.get('/schedule/payments/:id', async (c) => c.json(await h.payments(c).detail(c.req.param('id'), h.who(c))));
   r.get('/schedule/payments/:id/screenshot', async (c) => { const s = await h.payments(c).screenshot(c.req.param('id'), h.who(c)); return c.body(s.data as unknown as ArrayBuffer, 200, { 'content-type': s.mime, 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', 'content-disposition': 'inline' }); });
   r.post('/schedule/payments/:id/approve', async (c) => { const b = approveBody.parse(await json(c)); return c.json(await h.payments(c).approve(c.req.param('id'), { receivedInr: b.received_inr, utr: b.utr, confirmReceipt: b.confirm_receipt, ...(b.note ? { note: b.note } : {}) }, h.who(c))); });

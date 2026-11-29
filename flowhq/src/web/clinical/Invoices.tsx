@@ -4,7 +4,7 @@ import { useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Plus, Printer, Receipt, Search, Trash2 } from 'lucide-react';
-import { PAYMENT_METHODS, type Invoice, type InvoiceInput, type PaymentMethod, type PatientProfile } from '@core/clinical';
+import { daysInclusive, MAX_SESSION_DAYS, PAYMENT_METHODS, type Invoice, type InvoiceInput, type PaymentMethod, type PatientProfile } from '@core/clinical';
 import { computeTotals, parseRupees, type PaymentStatus } from '@core/money';
 import { api, ApiError, ws as wsPath } from '../lib/api';
 import { useWs } from '../lib/workspace';
@@ -14,10 +14,11 @@ import { AddButton, Button, Card, CardHeader, Input, Segmented, Select, Textarea
 import { EmptyState, ErrorState, Modal, SkeletonRows, useToast } from '../components/ui/feedback';
 import { Field, PatientPicker, PaymentBadge, errText, fdate, newKey, rs, useClinic, useDebounced, useToday, useUnsavedGuard } from './common';
 import { DoctorFilter, useDoctorFilter } from './DoctorFilter';
+import Collections from './Collections';
 
 export default function Invoices() {
   const { invoiceNo } = useParams();
-  return invoiceNo === 'new' ? <Editor /> : invoiceNo ? <Detail no={invoiceNo} /> : <List />;
+  return invoiceNo === 'collections' ? <Collections /> : invoiceNo === 'new' ? <Editor /> : invoiceNo ? <Detail no={invoiceNo} /> : <List />;
 }
 
 function List() {
@@ -26,7 +27,8 @@ function List() {
   const list = useQuery({ queryKey: ['invoices', ws.id, dq, status, doc.key], queryFn: () => api<Invoice[]>(wsPath(ws.id, `/invoices?q=${encodeURIComponent(dq)}${status !== 'all' ? `&status=${status}` : ''}${doc.qs}`)) });
   const due = (list.data || []).reduce((t, i) => t + i.balancePaise, 0);
   return (
-    <Page title="Invoices & payments" subtitle={list.data ? `${list.data.length} invoice${list.data.length === 1 ? '' : 's'} · ${rs(due)} outstanding` : ' '} wide compactActions actions={<Link to={`/w/${ws.id}/invoices/new`}><AddButton label="New invoice" icon={<Plus className="h-4 w-4" />} /></Link>}>
+    <Page title="Invoices & payments" subtitle={list.data ? `${list.data.length} invoice${list.data.length === 1 ? '' : 's'} · ${rs(due)} outstanding` : ' '} wide compactActions actions={<><Link to={`/w/${ws.id}/invoices/collections`} className="max-md:hidden"><Button variant="secondary">Monthly collections</Button></Link><Link to={`/w/${ws.id}/invoices/new`}><AddButton label="New invoice" icon={<Plus className="h-4 w-4" />} /></Link></>}>
+      <Link to={`/w/${ws.id}/invoices/collections`} className="mb-3 block md:hidden"><Button variant="secondary" className="w-full">Monthly collections</Button></Link>
       <div className="mb-3 flex flex-wrap items-center gap-2.5">
         <div className="w-full max-w-xs max-md:max-w-none"><Input icon={<Search className="h-4 w-4" />} placeholder="Search invoice no., patient or ID" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search invoices" /></div>
         <div className="hscroll hscroll-bleed w-full items-center md:contents"><DoctorFilter f={doc} />
@@ -72,18 +74,34 @@ function Editor() {
   const [date, setDate] = useState(today); const [lines, setLines] = useState<Line[]>([emptyLine(1)]); const nextId = useRef(2);
   const [discount, setDiscount] = useState(''); const [applyTax, setApplyTax] = useState(false); const [notes, setNotes] = useState('');
   const [payNow, setPayNow] = useState(''); const [method, setMethod] = useState<PaymentMethod>('Cash'); const [ref, setRef] = useState('');
+  // treatment period billed by the day: it becomes the first line of the invoice
+  const [from, setFrom] = useState(''); const [to, setTo] = useState(''); const [perDay, setPerDay] = useState('');
+  const [typedDays, setTypedDays] = useState<string | null>(null);   // null: follow the two dates
+  const span = from && to ? daysInclusive(from, to) : 0;
+  const days = typedDays ?? (span ? String(span) : '');
+  const sessionOn = !!(from || to || perDay.trim());
+  const visitsQ = useQuery({ queryKey: ['patient', ws.id, patient?.id], queryFn: () => api<PatientProfile>(wsPath(ws.id, `/patients/${patient!.id}`)), enabled: !!patient && span > 0 });
+  const attended = span && visitsQ.data ? new Set(visitsQ.data.visits.filter((v) => v.status === 'Attended' && v.date >= from && v.date <= to).map((v) => v.date)).size : 0;
   const [errs, setErrs] = useState<Record<string, string>>({}); const [formErr, setFormErr] = useState('');
   const key = useRef(newKey());                       // one key per form: sending the same form twice can only ever make one invoice
   if (preset && presetQ.data && !patient) setPatient({ id: presetQ.data.patient.patientId, name: presetQ.data.patient.name });
-  const dirty = lines.some((l) => l.description || l.price) || !!discount || !!notes || !!payNow;
+  const dirty = sessionOn || lines.some((l) => l.description || l.price) || !!discount || !!notes || !!payNow;
   useUnsavedGuard(dirty);
 
   // live preview, from the same function the server uses
   const calc = useMemo(() => {
     const e: Record<string, string> = {}; const ok: Array<{ description: string; qty: number; unitPaise: number }> = [];
+    if (sessionOn) {
+      if (!from) e.sFrom = 'Choose the start date';
+      if (!to) e.sTo = 'Choose the end date'; else if (from && !span) e.sTo = 'Before the start date'; else if (span > MAX_SESSION_DAYS) e.sTo = 'More than a year after the start';
+      const n = /^\d{1,4}$/.test(days) ? Number(days) : NaN; const price = perDay.trim() === '' ? null : parseRupees(perDay);
+      if (!(n >= 1)) e.sDays = 'Whole number, 1 or more'; else if (span && n > span) e.sDays = `The dates cover only ${span} day${span === 1 ? '' : 's'}`;
+      if (price === null) e.sPrice = 'Enter an amount like 600 or 600.50';
+      if (n >= 1 && price !== null) ok.push({ description: 'Physiotherapy', qty: n, unitPaise: price });
+    }
     lines.forEach((l, i) => {
       const empty = !l.description.trim() && !l.price.trim() && (l.qty === '1' || !l.qty);
-      if (empty && lines.length > 1) return;
+      if (empty && (lines.length > 1 || sessionOn)) return;
       const qty = /^\d{1,4}$/.test(l.qty) ? Number(l.qty) : NaN; const price = l.price.trim() === '' ? NaN : parseRupees(l.price);
       if (!l.description.trim()) e[`d${l.id}`] = 'Describe the service';
       if (!(qty >= 1)) e[`q${l.id}`] = 'Whole number, 1 or more';
@@ -100,11 +118,11 @@ function Editor() {
     if (pay === null) e.pay = 'Enter an amount like 500 or 500.50'; else if (pay > t.totalPaise) e.pay = 'More than the invoice total';
     if (t.subtotalPaise <= 0 && !Object.keys(e).length) e.lines = 'The invoice total must be more than zero';
     return { e, t, d: d ?? 0, pay: pay ?? 0, valid: ok.length, rows: lines.length };
-  }, [lines, discount, applyTax, tax, payNow]);
+  }, [lines, discount, applyTax, tax, payNow, sessionOn, from, to, span, days, perDay]);
 
   const save = useMutation({
     mutationFn: () => {
-      const body: InvoiceInput = { patientId: patient!.id, date, lines: calc.t.lines.map((l) => ({ description: l.description, qty: l.qty, unitPaise: l.unitPaise })), discountPaise: calc.d, applyTax: applyTax && !!tax, notes, ...(pickDoctor ? { doctor } : {}), idemKey: key.current,
+      const body: InvoiceInput = { ...(sessionOn ? { sessionFrom: from, sessionTo: to } : {}), patientId: patient!.id, date, lines: calc.t.lines.map((l) => ({ description: l.description, qty: l.qty, unitPaise: l.unitPaise })), discountPaise: calc.d, applyTax: applyTax && !!tax, notes, ...(pickDoctor ? { doctor } : {}), idemKey: key.current,
         ...(calc.pay > 0 ? { payment: { amountPaise: calc.pay, method, reference: ref, paidOn: today } } : {}) };
       return api<{ invoice: Invoice; duplicate: boolean; paymentError?: string }>(wsPath(ws.id, '/invoices'), { method: 'POST', body });
     },
@@ -130,14 +148,31 @@ function Editor() {
       <div className="grid gap-5 lg:grid-cols-[1fr_340px]">
         <Card className="p-4 sm:p-5">
           <div className="grid gap-3.5 sm:grid-cols-[1fr_180px]">
-            <Field label="Patient" required><PatientPicker value={patient} onChange={setPatient} /></Field>
+            <Field label="Patient" required><PatientPicker value={patient} onChange={(v) => { setPatient(v); setTypedDays(null); }} /></Field>
             <Field label="Invoice date"><Input type="date" value={date} max={today} onChange={(e) => setDate(e.target.value)} /></Field>
           </div>
           {pickDoctor && (
             <div className="mt-3.5"><Field label="Doctor" required hint="Each doctor sees only their own invoices and dues"><Select value={doctor} onChange={(e) => setDoctor(e.target.value)}><option value="">Choose the doctor</option>{doctors.map((n) => <option key={n} value={n}>{n}</option>)}</Select></Field></div>
           )}
           <div className="mt-5">
-            <div className="label mb-1.5">Services</div>
+            <div className="label mb-0.5">Physiotherapy sessions</div>
+            <p className="mb-2 text-[12.5px] text-muted">Optional. Fill these to bill a treatment period by the day.</p>
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-[1fr_1fr_90px_130px]">
+              <Field label="Start date" error={shown('sFrom')}><Input type="date" value={from} onChange={(e) => { setFrom(e.target.value); setTypedDays(null); }} aria-label="Session start date" /></Field>
+              <Field label="End date" error={shown('sTo')}><Input type="date" value={to} min={from || undefined} onChange={(e) => { setTo(e.target.value); setTypedDays(null); }} aria-label="Session end date" /></Field>
+              <Field label="Days" error={shown('sDays')}><Input value={days} onChange={(e) => setTypedDays(e.target.value)} inputMode="numeric" /></Field>
+              <Field label="Per day cost (₹)" error={shown('sPrice')}><Input value={perDay} onChange={(e) => setPerDay(e.target.value)} inputMode="decimal" placeholder="0.00" /></Field>
+            </div>
+            {span > 0 && patient && (
+              <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[12.5px] text-fg-2">
+                <span>{span} calendar day{span === 1 ? '' : 's'} · {visitsQ.isLoading ? 'checking attendance…' : visitsQ.error ? 'attendance could not be read' : `${attended} marked attended`}</span>
+                {attended > 0 && days !== String(attended) && <Button variant="ghost" size="sm" onClick={() => setTypedDays(String(attended))}>Bill attended days ({attended})</Button>}
+                {typedDays !== null && typedDays !== String(span) && <Button variant="ghost" size="sm" onClick={() => setTypedDays(null)}>Bill all days ({span})</Button>}
+              </div>
+            )}
+          </div>
+          <div className="mt-5">
+            <div className="label mb-1.5">{sessionOn ? 'Other services (optional)' : 'Services'}</div>
             <div className="hidden grid-cols-[1fr_72px_120px_110px_32px] gap-2 px-0.5 pb-1 text-[12.5px] font-medium text-muted sm:grid"><span>Description</span><span>Qty</span><span>Unit price (₹)</span><span className="text-right">Amount</span><span /></div>
             <div className="space-y-2">
               {lines.map((l) => {
@@ -154,7 +189,7 @@ function Editor() {
               })}
             </div>
             {shown('lines') && <p className="mt-1 text-[12.5px] text-bad">{shown('lines')}</p>}
-            <Button variant="ghost" size="sm" className="mt-2" icon={<Plus className="h-4 w-4" />} disabled={lines.length >= 30} onClick={() => setLines((x) => [...x, emptyLine(nextId.current++)])}>Add another service</Button>
+            <Button variant="ghost" size="sm" className="mt-2" icon={<Plus className="h-4 w-4" />} disabled={lines.length >= (sessionOn ? 29 : 30)} onClick={() => setLines((x) => [...x, emptyLine(nextId.current++)])}>Add another service</Button>
           </div>
           <div className="mt-5 grid gap-3.5 sm:grid-cols-2">
             <Field label="Discount (₹)" error={shown('discount')}><Input value={discount} onChange={(e) => setDiscount(e.target.value)} inputMode="decimal" placeholder="0.00" /></Field>
@@ -209,6 +244,7 @@ function Detail({ no }: { no: string }) {
         {i.status === 'issued' && i.balancePaise > 0 && <Button className="max-md:order-first max-md:w-full" variant="primary" onClick={() => setPay(true)}>Record payment</Button>}</>}>
       <div className="grid gap-5 lg:grid-cols-[1fr_340px]">
         <Card className="overflow-hidden">
+          {i.sessionFrom && <p className="border-b border-line px-4 py-3 text-[13px] text-fg-2"><b className="font-medium text-fg">Treatment period:</b> {fdate(i.sessionFrom)} to {fdate(i.sessionTo)}{i.lines[0] && <> · <b className="font-medium text-fg">Per day:</b> {rs(i.lines[0].unitPaise)}</>}</p>}
           <table className="w-full text-[13px]"><thead><tr className="border-b border-line bg-sage/40 text-[12.5px] text-fg-2"><th className="px-4 py-2.5 text-left font-semibold">Service</th><th className="px-3 py-2.5 text-right font-semibold">Qty</th><th className="px-3 py-2.5 text-right font-semibold">Unit price</th><th className="px-4 py-2.5 text-right font-semibold">Amount</th></tr></thead>
             <tbody>{i.lines.map((l) => <tr key={l.lineNo} className="border-b border-line/60"><td className="px-4 py-2.5">{l.description}</td><td className="num px-3 py-2.5 text-right">{l.qty}</td><td className="num px-3 py-2.5 text-right">{rs(l.unitPaise)}</td><td className="num px-4 py-2.5 text-right">{rs(l.totalPaise)}</td></tr>)}</tbody></table>
           {i.notes && <p className="border-t border-line px-4 py-3 text-[13px] text-fg-2"><b className="font-medium text-fg">Notes:</b> {i.notes}</p>}

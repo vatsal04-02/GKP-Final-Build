@@ -53,7 +53,7 @@ function PaymentSettings() {
   );
 }
 
-function ReviewDrawer({ id, onClose, admin }: { id: string | null; onClose: () => void; admin: boolean }) {
+function ReviewDrawer({ id, onClose, admin, viewOnly }: { id: string | null; onClose: () => void; admin: boolean; viewOnly: boolean }) {
   const { ws } = useWs(); const qc = useQueryClient(); const toast = useToast();
   const q = useQuery({ queryKey: ['sched', ws.id, 'payment', id], enabled: !!id, queryFn: () => api<Detail>(wsPath(ws.id, `/schedule/payments/${id}`)) });
   const [amount, setAmount] = useState(''); const [utr, setUtr] = useState(''); const [ok, setOk] = useState(false); const [note, setNote] = useState(''); const [reason, setReason] = useState('');
@@ -61,12 +61,12 @@ function ReviewDrawer({ id, onClose, admin }: { id: string | null; onClose: () =
   const done = () => { setAsk(null); void qc.invalidateQueries({ queryKey: ['sched', ws.id] }); };
   const act = useMutation({ mutationFn: (a: { path: string; body: unknown }) => api(wsPath(ws.id, `/schedule/payments/${id}/${a.path}`), { method: 'POST', body: a.body }), onSuccess: (_d, a) => { done(); toast('ok', a.path === 'approve' ? 'Payment recorded as paid and the appointment is confirmed.' : a.path === 'reject' ? 'Rejected.' : 'Refund recorded. Now send the money back from the bank / UPI app.'); }, onError: (e) => { setAsk(null); toast('bad', problem(e)); } });
   const p = q.data?.payment; const a = q.data?.appointment;
-  const canApprove = p && ['PENDING_PAYMENT', 'SCREENSHOT_RECEIVED', 'REVIEW_REQUIRED', 'REJECTED'].includes(p.status) && a?.status !== 'Cancelled';
+  const canApprove = !viewOnly && p && ['PENDING_PAYMENT', 'SCREENSHOT_RECEIVED', 'REVIEW_REQUIRED', 'REJECTED'].includes(p.status) && a?.status !== 'Cancelled';
   return (
     <Drawer open={!!id} onClose={onClose} title={p ? `${p.booking_reference} · ₹${p.amount_inr}` : 'Payment'} subtitle={p ? LABEL[p.status] : ''} width={620}>
       {q.isLoading ? <SkeletonRows rows={6} /> : q.isError ? <ErrorState error={q.error} retry={() => q.refetch()} /> : p && (
         <div className="space-y-5 p-5 text-[13.5px]">
-          <div className="rounded-lg border border-warn/40 bg-warn/10 px-3 py-2 text-[12.5px] text-warn">A screenshot is not proof of payment. Mark it paid only after you see the money (with the same UTR) in the clinic's bank account.</div>
+          <div className="rounded-lg border border-warn/40 bg-warn/10 px-3 py-2 text-[12.5px] text-warn" hidden={viewOnly}>A screenshot is not proof of payment. Mark it paid only after you see the money (with the same UTR) in the clinic's bank account.</div>
           <div className="grid grid-cols-2 gap-x-4 gap-y-1.5"><span className="text-fg-2">Patient</span><span>{p.patient.name} · {p.patient.phone}</span><span className="text-fg-2">Appointment</span><span>{a ? `${a.date} ${a.start_time}${a.doctor_name ? ` · ${a.doctor_name}` : ''} (${a.status})` : '—'}</span><span className="text-fg-2">Booked from</span><span className="capitalize">{p.channel === 'enquiry' ? 'website enquiry (automatic)' : p.channel}</span><span className="text-fg-2">QR shown (pay to)</span><span>{p.payee_doctor} · {p.payee_name}</span><span className="text-fg-2">Pay before</span><span>{when(p.expires_at)}</span></div>
           {p.refund_due && <div role="alert" className="rounded-lg border border-bad/30 bg-bad/10 px-3 py-2 text-bad">This paid booking was cancelled: a refund is due. {admin ? 'Record it below.' : 'Ask an admin to record the refund.'}</div>}
           {p.screenshots > 0 && <div><div className="label mb-1.5">Screenshot ({p.screenshots})</div><a href={`/api/w/${encodeURIComponent(ws.id)}/schedule/payments/${p.id}/screenshot`} target="_blank" rel="noreferrer"><img src={`/api/w/${encodeURIComponent(ws.id)}/schedule/payments/${p.id}/screenshot`} alt="Payment screenshot sent by the patient" className="max-h-80 rounded-lg border border-line object-contain" /></a></div>}
@@ -83,7 +83,7 @@ function ReviewDrawer({ id, onClose, admin }: { id: string | null; onClose: () =
               <div className="flex gap-2"><Button variant="primary" disabled={!ok || !amount || !utr} loading={act.isPending} onClick={() => act.mutate({ path: 'approve', body: { received_inr: amount, utr, confirm_receipt: ok, ...(note ? { note } : {}) } })}>Mark paid and confirm appointment</Button>{['SCREENSHOT_RECEIVED', 'REVIEW_REQUIRED', 'PENDING_PAYMENT'].includes(p.status) && <Button variant="danger" onClick={() => { setReason(''); setAsk('reject'); }}>Reject</Button>}</div>
             </div>
           )}
-          {p.status === 'PAID' && (admin ? <Button variant="danger" onClick={() => { setReason(''); setAsk('refund'); }}>Record a refund (cancels the appointment)</Button> : <p className="text-[12.5px] text-fg-2">Only an admin can record a refund.</p>)}
+          {p.status === 'PAID' && !viewOnly && (admin ? <Button variant="danger" onClick={() => { setReason(''); setAsk('refund'); }}>Record a refund (cancels the appointment)</Button> : <p className="text-[12.5px] text-fg-2">Only an admin can record a refund.</p>)}
           <div><div className="label mb-1.5">History</div><ol className="space-y-1.5 border-l border-line pl-3 text-[12.5px]">{q.data!.events.map((e, i) => <li key={i}><span className="text-fg-2">{when(e.at)}</span> · <b>{e.action.replace(/_/g, ' ')}</b>{e.to && e.to !== e.from ? ` → ${LABEL[e.to] || e.to}` : ''} · {e.actor}{e.outcome !== 'ok' ? ` · ${e.outcome}` : ''}</li>)}</ol></div>
         </div>
       )}
@@ -106,13 +106,12 @@ function Stat({ label, value, tone, onClick, active }: { label: string; value: s
 
 export default function PaymentManagement() {
   const { ws, me } = useWs(); const admin = me.user.role === 'admin'; const [filter, setFilter] = useState('ALL'); const [text, setText] = useState(''); const dq = useDebounced(text); const [open, setOpen] = useState<string | null>(null);
-  const blocked = !!me.user.clinician && !admin;   // a doctor's own login: payment records are front desk / admin only (the server refuses it too)
-  const q = useQuery({ queryKey: ['sched', ws.id, 'payments', filter, dq], enabled: !blocked, queryFn: () => api<ListData>(wsPath(ws.id, `/schedule/payments?limit=300${filter === 'ALL' ? '' : `&status=${filter}`}${dq ? `&q=${encodeURIComponent(dq)}` : ''}`)), refetchInterval: 20000 });
-  const all = useQuery({ queryKey: ['sched', ws.id, 'payments-totals'], enabled: !blocked, queryFn: () => api<ListData>(wsPath(ws.id, '/schedule/payments?limit=1')), refetchInterval: 20000 });
+  const viewOnly = !!me.user.clinician && !admin;   // a doctor's own login sees only their own payments and cannot decide on them (the server enforces both)
+  const q = useQuery({ queryKey: ['sched', ws.id, 'payments', filter, dq], queryFn: () => api<ListData>(wsPath(ws.id, `/schedule/payments?limit=300${filter === 'ALL' ? '' : `&status=${filter}`}${dq ? `&q=${encodeURIComponent(dq)}` : ''}`)), refetchInterval: 20000 });
+  const all = useQuery({ queryKey: ['sched', ws.id, 'payments-totals'], queryFn: () => api<ListData>(wsPath(ws.id, '/schedule/payments?limit=1')), refetchInterval: 20000 });
   const counts = all.data?.counts || {};
-  if (blocked) return <Page title="Payment Management" subtitle="Payment records are limited to the front desk and admins."><Card className="p-5 text-[13.5px] text-fg-2">Your login is a doctor's login, so payment records are not shown. Ask the front desk or an admin.</Card></Page>;
   return (
-    <Page wide title="Payment Management" subtitle="UPI payments for appointments. A screenshot is not proof of payment: mark a payment paid only after the money has reached the clinic's bank account.">
+    <Page wide title="Payment Management" subtitle={viewOnly ? 'UPI payments for your appointments and into your QR. View only: the front desk or an admin checks and marks them paid.' : "UPI payments for appointments. A screenshot is not proof of payment: mark a payment paid only after the money has reached the clinic's bank account."}>
       <div className="space-y-5">
         <Card className="overflow-hidden"><div className="grid grid-cols-2 gap-px overflow-hidden bg-line sm:grid-cols-3 lg:grid-cols-5">
           <Stat label={`Total collected${all.data ? ` (${all.data.totals.collected_count} paid)` : ''}`} value={all.data ? `₹${all.data.totals.collected_inr}` : '–'} tone="text-ok" onClick={() => setFilter('PAID')} active={filter === 'PAID'} />
@@ -140,13 +139,13 @@ export default function PaymentManagement() {
                 <td className="border-b border-line/60 px-3 py-2">₹{r.amount_inr}</td>
                 <td className="border-b border-line/60 px-3 py-2"><Badge tone={TONE[r.status] || 'neutral'}>{LABEL[r.status] || r.status}</Badge>{r.flags.length > 0 && <span className="ml-1.5 text-[12px] text-bad">{r.flags.length} flag{r.flags.length === 1 ? '' : 's'}</span>}{r.refund_due && <span className="ml-1.5 text-[12px] font-semibold text-bad">refund due</span>}</td>
                 <td className="border-b border-line/60 px-3 py-2 font-mono text-[12px]">{r.utr || '—'}</td><td className="whitespace-nowrap border-b border-line/60 px-3 py-2 text-fg-2">{when(r.submitted_at)}</td>
-                <td className="border-b border-line/60 px-3 py-2"><Button size="sm" onClick={(e) => { e.stopPropagation(); setOpen(r.id); }}>{['SCREENSHOT_RECEIVED', 'REVIEW_REQUIRED', 'PENDING_PAYMENT', 'REJECTED'].includes(r.status) ? 'Review' : 'View'}</Button></td>
+                <td className="border-b border-line/60 px-3 py-2"><Button size="sm" onClick={(e) => { e.stopPropagation(); setOpen(r.id); }}>{['SCREENSHOT_RECEIVED', 'REVIEW_REQUIRED', 'PENDING_PAYMENT', 'REJECTED'].includes(r.status) && !viewOnly ? 'Review' : 'View'}</Button></td>
               </tr>))}</tbody>
           </table></div>{!q.data!.rows.length && <p className="p-5 text-[13px] text-fg-2">No payments {filter === 'ALL' && !dq ? 'yet.' : 'match this filter.'}</p>}</Card>
         )}
         {admin && <PaymentSettings />}
       </div>
-      <ReviewDrawer id={open} onClose={() => setOpen(null)} admin={admin} />
+      <ReviewDrawer id={open} onClose={() => setOpen(null)} admin={admin} viewOnly={viewOnly} />
     </Page>
   );
 }

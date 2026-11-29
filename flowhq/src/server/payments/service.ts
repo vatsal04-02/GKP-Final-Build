@@ -12,8 +12,8 @@ import { displayStatus, parseSlotId } from '../booking/engine';
 import { PAYEES, PAYEE_KEYS, isPayeeKey, pickPayee, type Payee } from './payees';
 import { dayKey, localParts } from '../time';
 import { addDays } from '../records/ids';
-import { can } from '../booking/permissions';
-import type { BookingActor } from '../booking/service';
+import { can, limitedToOwnDoctor } from '../booking/permissions';
+import { ownDoctor, type BookingActor } from '../booking/service';
 import type { StaffBooking } from '../booking/staff-service';
 import { OPEN_STATUSES, PT, type PaymentStatus } from './schema';
 import { MAX_IMAGE_BYTES, PATIENT_STATUS, assess, cleanUtr, editedBySoftware, sha256, sniffImage, toPaise, utrLooksValid, type Extraction } from './assess';
@@ -226,9 +226,39 @@ export class PaymentService {
 
   // ---------------------------------------------------------------- 4. staff review (the only way to PAID besides a signed provider event)
   private reviewer(a: BookingActor) { if (a.kind !== 'staff' || !can(a, 'payments:review')) throw bad('forbidden', 'Only front-desk staff and admins can review payments', 403); }
+  /** Which doctor a login is limited to; null = sees everything (admin, front desk). A doctor's login that matches no doctor sees nothing. */
+  private async viewerDoctor(a: BookingActor): Promise<string | null> {
+    if (a.kind !== 'staff' || !can(a, 'payments:view')) throw bad('forbidden', 'Sign in to see payments', 403);
+    if (!limitedToOwnDoctor(a)) return null;
+    const mine = ownDoctor(a, (await this.rows('Doctors')).map((r) => ({ id: t(r.fields.Doctor_ID), name: t(r.fields.Name) })));
+    if (!mine) throw bad('forbidden', 'Your login is not linked to a doctor, so no payments can be shown. Ask the admin to link it.', 403);
+    return mine.id;
+  }
+  private qrDoctorId(r: GristRecord): string { const k = t(r.fields.Payee_Key); return isPayeeKey(k) ? PAYEES[k].doctorId : ''; }
+  /** The payments this login may see: for a doctor, those for their own appointments and those paid into their own QR. */
+  private async visible(a: BookingActor): Promise<GristRecord[]> {
+    const doctorId = await this.viewerDoctor(a); const all = await this.rows(PT.payments); if (doctorId === null) return all;
+    const own = new Set((await this.rows('Appointments')).filter((x) => t(x.fields.Doctor_ID) === doctorId).map((x) => t(x.fields.Booking_UID)).filter(Boolean));
+    return all.filter((r) => this.qrDoctorId(r) === doctorId || own.has(t(r.fields.Booking_UID)));
+  }
+  private async visibleOne(id: string, a: BookingActor): Promise<GristRecord | undefined> { return (await this.visible(a)).find((x) => t(x.fields.Payment_ID) === id); }
+  /** Appointment money received in a month, by the QR it went into. PAID only, so a refunded payment drops out. */
+  async collections(month: string, a: BookingActor) {
+    const doctorId = await this.viewerDoctor(a);
+    if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) throw bad('invalid_month', 'Choose a month', 400);
+    const by = new Map<string, { name: string; count: number; amountPaise: number }>();
+    for (const r of await this.rows(PT.payments)) {
+      const at = n(r.fields.Reviewed_At) || n(r.fields.Last_Event_At);
+      if (t(r.fields.Status) !== 'PAID' || !at || !dayKey(at * 1000, this.tz()).startsWith(`${month}-`)) continue;
+      if (doctorId !== null && this.qrDoctorId(r) !== doctorId) continue;
+      const k = t(r.fields.Payee_Key); const name = isPayeeKey(k) ? PAYEES[k].doctorName : 'QR not recorded';
+      const line = by.get(name) || { name, count: 0, amountPaise: 0 }; line.count++; line.amountPaise += n(r.fields.Received_Paise) || n(r.fields.Amount_Paise); by.set(name, line);
+    }
+    const doctors = [...by.values()].sort((x, y) => (x.name < y.name ? -1 : 1));
+    return { month, totalPaise: doctors.reduce((s, d) => s + d.amountPaise, 0), doctors };
+  }
   async list(q: { status?: string; q?: string; limit?: number }, a: BookingActor) {
-    this.reviewer(a);
-    const all = await this.rows(PT.payments); const appts = await this.rows('Appointments').catch(() => [] as GristRecord[]); const shots = await this.lastShots();
+    const all = await this.visible(a); const appts = await this.rows('Appointments').catch(() => [] as GristRecord[]); const shots = await this.lastShots();
     const counts: Record<string, number> = {}; let collected = 0; for (const r of all) { counts[t(r.fields.Status)] = (counts[t(r.fields.Status)] || 0) + 1; if (t(r.fields.Status) === 'PAID') collected += n(r.fields.Received_Paise) || n(r.fields.Amount_Paise); }
     const needle = t(q.q).toLowerCase(); const st = t(q.status);
     const rows = all.filter((r) => (!st || t(r.fields.Status) === st) && (!needle || [r.fields.Booking_UID, r.fields.Payment_ID, r.fields.UTR, r.fields.Patient_Name, r.fields.Patient_Phone].some((x) => t(x).toLowerCase().includes(needle))))
@@ -247,12 +277,12 @@ export class PaymentService {
       submitted_at: ts(shots.get(t(f.Payment_ID))), expires_at: ts(f.Expires_At), created_at: ts(f.Created_At), refund_due: t(f.Status) === 'PAID' && as === 'Cancelled' };
   }
   async detail(id: string, a: BookingActor) {
-    this.reviewer(a); const r = (await this.rows(PT.payments)).find((x) => t(x.fields.Payment_ID) === id); if (!r) throw bad('not_found', 'Payment not found', 404);
+    const r = await this.visibleOne(id, a); if (!r) throw bad('not_found', 'Payment not found', 404);
     const events = (await this.rows(PT.events)).filter((e) => t(e.fields.Payment_ID) === id).sort((x, y) => n(x.fields.At) - n(y.fields.At)).map((e) => ({ at: new Date(n(e.fields.At) * 1000).toISOString(), actor: t(e.fields.Actor), action: t(e.fields.Action), from: t(e.fields.From_Status), to: t(e.fields.To_Status), outcome: t(e.fields.Outcome), detail: t(e.fields.Detail) }));
     return { payment: this.staffRow(r, await this.rows('Appointments').catch(() => [] as GristRecord[]), await this.lastShots()), events, appointment: await this.apptSummary(t(r.fields.Booking_UID)) };
   }
   async screenshot(id: string, a: BookingActor): Promise<{ data: Buffer; mime: string }> {
-    this.reviewer(a); const r = (await this.rows(PT.payments)).find((x) => t(x.fields.Payment_ID) === id); const ref = t(r?.fields.Screenshot_Ref);
+    const r = await this.visibleOne(id, a); const ref = t(r?.fields.Screenshot_Ref);
     if (!r || !FILE_RE.test(ref)) throw bad('not_found', 'No screenshot for this payment', 404);
     await this.ev(id, t(r.fields.Booking_UID), a, 'screenshot_viewed', t(r.fields.Status), t(r.fields.Status), 'ok');   // looking at a patient's payment image is itself logged
     return { data: await fs.readFile(path.join(this.o.filesDir, ref)), mime: ref.endsWith('.png') ? 'image/png' : ref.endsWith('.webp') ? 'image/webp' : 'image/jpeg' };

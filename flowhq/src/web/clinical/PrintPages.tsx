@@ -8,7 +8,8 @@ import { api, ws as wsPath } from '../lib/api';
 import { useWs } from '../lib/workspace';
 import { Button } from '../components/ui/primitives';
 import { ErrorState, Skeleton } from '../components/ui/feedback';
-import { InvoiceDocument, PrescriptionDocument } from './documents';
+import { CollectionsDocument, InvoiceDocument, PrescriptionDocument } from './documents';
+import { monthName, useCollections } from './Collections';
 import { useClinic } from './common';
 
 // One sheet of paper: if the content is taller than an A4 page (less the 10mm print margins), shrink it just enough to fit on ONE page.
@@ -85,6 +86,18 @@ export function PrintInvoice() {
   return (
     <Frame title={`Invoice ${invoiceNo}`} back={`/w/${ws.id}/invoices/${invoiceNo}`} ready={ready}>
       {err ? <ErrorState error={err} /> : !ready ? <Loading /> : <InvoiceDocument clinic={clinic.data!} inv={inv.data!} patient={pt.data!.patient} />}
+    </Frame>
+  );
+}
+
+export function PrintCollections() {
+  const { ws } = useWs(); const { month = '' } = useParams();
+  const clinic = useClinic(); const { inv, qr, qrOn } = useCollections(month);
+  const err = inv.error || qr.error || clinic.error;
+  const ready = !!(inv.data && clinic.data && (!qrOn || qr.data));
+  return (
+    <Frame title={`Collections ${month}`} back={`/w/${ws.id}/invoices/collections?month=${month}`} ready={ready}>
+      {err ? <ErrorState error={err} /> : !ready ? <Loading /> : <CollectionsDocument clinic={clinic.data!} title={monthName(month)} data={inv.data!} qr={qr.data || null} />}
     </Frame>
   );
 }

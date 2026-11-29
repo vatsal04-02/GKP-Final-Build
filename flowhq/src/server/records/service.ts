@@ -3,7 +3,7 @@
 // invoices are final (void + re-issue), duplicate-submission keys, every write audited. Nothing here sends anything to a patient.
 import { computeTotals, MAX_PAISE, paymentStatus } from '../../core/money';
 import type { DoctorSummary } from '../../core/clinical';
-import { PAYMENT_METHODS, PATIENT_STATUSES, SEXES, STAFF_STATUSES, VISIT_STATUSES, type ClinicProfile, type Invoice, type InvoiceInput, type Patient, type PatientList, type PatientProfile, type PatientRow, type Payment, type Prescription, type PrescriptionInput, type RxImage, type StaffMark, type StaffMarkInput, type StaffMember, type StaffMonth, type StaffStatus, type StaffWeek, type Visit, type VisitWeek, type VisitStatus } from '../../core/clinical';
+import { OTHER_COLLECTOR, type Collections, type CollectionRow, daysInclusive, MAX_SESSION_DAYS, PAYMENT_METHODS, PATIENT_STATUSES, SEXES, STAFF_STATUSES, VISIT_STATUSES, type ClinicProfile, type Invoice, type InvoiceInput, type Patient, type PatientList, type PatientProfile, type PatientRow, type Payment, type Prescription, type PrescriptionInput, type RxImage, type StaffMark, type StaffMarkInput, type StaffMember, type StaffMonth, type StaffStatus, type StaffWeek, type Visit, type VisitWeek, type VisitStatus } from '../../core/clinical';
 import { BackendError, type GristClient, type GristRecord } from '../grist';
 import { dayKey } from '../time';
 import { normalizePhone } from '../adapters/autopilot/shared';
@@ -310,7 +310,7 @@ export class RecordsService {
       const paidPaise = payments.filter((p) => !p.voided).reduce((t, p) => t + p.amountPaise, 0); const total = n(f.Total_Paise); const status = s(f.Status) === 'void' ? 'void' : 'issued';
       return { invoiceNo: no, patientId: s(f.Patient_ID), patientName: names.get(s(f.Patient_ID)) || '', date: dateOut(f.Invoice_Date), status, subtotalPaise: n(f.Subtotal_Paise), discountPaise: n(f.Discount_Paise), taxLabel: s(f.Tax_Label), taxRateBp: n(f.Tax_Rate_Bp),
         taxPaise: n(f.Tax_Paise), totalPaise: total, paidPaise, balancePaise: status === 'void' ? 0 : Math.max(0, total - paidPaise), paymentStatus: paymentStatus(status, total, paidPaise), notes: s(f.Notes), voidReason: s(f.Void_Reason),
-        createdAt: stamp(f.Created_At), createdBy: s(f.Created_By),
+        createdAt: stamp(f.Created_At), createdBy: s(f.Created_By), sessionFrom: dateOut(f.Session_From), sessionTo: dateOut(f.Session_To),
         lines: (lineBy.get(no) || []).map((l) => ({ lineNo: n(l.fields.Line_No), description: s(l.fields.Description), qty: n(l.fields.Qty), unitPaise: n(l.fields.Unit_Price_Paise), totalPaise: n(l.fields.Line_Total_Paise) })).sort((x, y) => x.lineNo - y.lineNo), payments };
     });
   }
@@ -329,6 +329,21 @@ export class RecordsService {
   }
   async getInvoice(no: string, scope?: Scope): Promise<Invoice | null> { return (await this.allInvoices()).find((i) => i.invoiceNo === no && (!scope?.only || same(i.createdBy, scope.only))) || null; }
 
+  /** Money received in a month, per doctor (the doctor who raised the invoice owns its payments, as with dues). */
+  async collections(month: string, scope?: Scope): Promise<Collections> {
+    if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) throw bad('invalid_month', 'Choose a month');
+    const names = this.o.clinic().clinicians.map((c) => c.name).filter(Boolean);
+    const invoices = (await this.allInvoices()).filter((i) => i.status !== 'void' && (!scope?.only || same(i.createdBy, scope.only)));
+    const rows: CollectionRow[] = invoices.flatMap((i) => i.payments.filter((p) => !p.voided && p.paidOn?.startsWith(`${month}-`)).map((p) => ({ paymentId: p.paymentId, paidOn: p.paidOn!, invoiceNo: i.invoiceNo, patientId: i.patientId, patientName: i.patientName,
+      doctor: names.find((x) => same(x, i.createdBy)) || OTHER_COLLECTOR, method: p.method, reference: p.reference, amountPaise: p.amountPaise }))).sort((x, y) => (x.paidOn === y.paidOn ? (x.paymentId < y.paymentId ? -1 : 1) : x.paidOn < y.paidOn ? -1 : 1));
+    const doctors = (scope?.only ? [scope.only] : [...names, OTHER_COLLECTOR]).map((name) => {
+      const mine = rows.filter((r) => same(r.doctor, name)); const byMethod: Collections['doctors'][number]['byMethod'] = {};
+      for (const r of mine) byMethod[r.method] = (byMethod[r.method] || 0) + r.amountPaise;
+      return { name, count: mine.length, amountPaise: mine.reduce((t, r) => t + r.amountPaise, 0), byMethod };
+    }).filter((d) => d.name !== OTHER_COLLECTOR || d.count);
+    return { month, totalPaise: rows.reduce((t, r) => t + r.amountPaise, 0), doctors, rows };
+  }
+
   createInvoice(input: InvoiceInput, a: Actor, scope?: Scope): Promise<{ invoice: Invoice; duplicate: boolean; paymentError?: string }> {
     return this.lock.run(async () => {
       const [inv, lineRows, patients] = await Promise.all([this.rows(RT.invoices), this.rows(RT.invoiceLines), this.rows(RT.patients)]);
@@ -342,6 +357,8 @@ export class RecordsService {
         if (!Number.isInteger(l.qty) || l.qty < 1 || l.qty > 9999) throw bad('invalid_qty', 'Quantity must be a whole number from 1 to 9999');
         if (!Number.isInteger(l.unitPaise) || l.unitPaise < 0 || l.unitPaise > MAX_PAISE) throw bad('invalid_price', 'Enter a valid price');
       }
+      const from = input.sessionFrom || ''; const to = input.sessionTo || '';
+      if ((from || to) && !(validDate(from) && validDate(to) && daysInclusive(from, to) >= 1 && daysInclusive(from, to) <= MAX_SESSION_DAYS)) throw bad('invalid_period', 'Enter a session start date and an end date on or after it (up to one year)');
       const tax = this.o.clinic().tax;
       if (input.applyTax && !tax) throw bad('tax_not_configured', 'No tax is configured for this clinic');
       const rateBp = input.applyTax && tax ? Math.round(tax.ratePercent * 100) : 0;
@@ -356,7 +373,8 @@ export class RecordsService {
       // lines first, header last: an invoice exists only once its header is written
       await this.add(RT.invoiceLines, t.lines.map((l, i) => ({ Invoice_No: invoiceNo, Line_No: i + 1, Description: l.description, Qty: l.qty, Unit_Price_Paise: l.unitPaise, Line_Total_Paise: l.totalPaise })));
       await this.add(RT.invoices, [{ Invoice_No: invoiceNo, Patient_ID: input.patientId, Invoice_Date: dateIn(input.date), Status: 'issued', Subtotal_Paise: t.subtotalPaise, Discount_Paise: t.discountPaise, Tax_Paise: t.taxPaise, Total_Paise: t.totalPaise,
-        Tax_Label: rateBp && tax ? tax.label : '', Tax_Rate_Bp: rateBp, Notes: input.notes.trim(), Void_Reason: '', Idem_Key: input.idemKey, Created_At: this.ts(), Created_By: a.clinician || input.doctor || a.name }]);   // the doctor who raises an invoice owns its dues
+        Tax_Label: rateBp && tax ? tax.label : '', Tax_Rate_Bp: rateBp, Notes: input.notes.trim(), Void_Reason: '', Idem_Key: input.idemKey, Created_At: this.ts(), Created_By: a.clinician || input.doctor || a.name,
+        ...(from ? { Session_From: dateIn(from), Session_To: dateIn(to) } : {}) }]);   // the doctor who raises an invoice owns its dues
       await this.audit(a, 'invoice.create', invoiceNo, `${input.patientId} total ${t.totalPaise}p`);
       let paymentError: string | undefined;
       if (input.payment) {
