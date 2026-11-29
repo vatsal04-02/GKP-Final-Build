@@ -7,7 +7,8 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 [ -f flowhq/.env ] || { echo "flowhq/.env not found" >&2; exit 1; }
 
-val() { grep -E "^$2=" "$1" | tail -1 | cut -d= -f2- | tr -d '\r' | sed -e 's/^"//' -e 's/"$//'; }
+# a value may be followed by a comment (KEY=value   # note), which is not part of it
+val() { grep -E "^$2=" "$1" | tail -1 | cut -d= -f2- | tr -d '\r' | sed -e 's/[[:space:]][[:space:]]*#.*$//' -e 's/[[:space:]]*$//' -e 's/^"//' -e 's/"$//'; }
 domain="$(val .env FLOWHQ_DOMAIN)"
 [ -n "$domain" ] || { echo "FLOWHQ_DOMAIN is not set in .env" >&2; exit 1; }
 
