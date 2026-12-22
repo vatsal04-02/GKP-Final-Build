@@ -62,7 +62,9 @@ function Footer({ clinic, rich }: { clinic: ClinicProfile; rich?: boolean }) {
 }
 
 const Cell = ({ k, v }: { k: string; v: ReactNode }) => <div className="flex min-w-0 gap-1.5 border-b border-dotted border-black/60 pb-0.5"><span className="shrink-0 font-semibold">{k}</span><span className="min-w-0 break-words">{v || ''}</span></div>;
+// A heading with nothing under it is not printed: the sheet shows only what the doctor wrote.
 function Section({ label, text }: { label: string; text: string }) {
+  if (!text.trim()) return null;
   return (
     <section className="keep mt-3">
       <h3 className="border-b border-black pb-1 text-[10pt] font-bold uppercase tracking-wider">{label}</h3>
@@ -78,7 +80,7 @@ export function PrescriptionDocument({ clinic, rx, patient, imageUrl }: { clinic
       <div className="keep mt-4 grid grid-cols-2 gap-x-5 gap-y-3 text-[10.5pt] print:grid-cols-[1.35fr_1.2fr_0.95fr] sm:grid-cols-[1.35fr_1.2fr_0.95fr]">
         <Cell k="Name:" v={patient.name} /><Cell k="Age / Sex:" v={[patient.age, patient.sex].filter(Boolean).join(' / ')} /><Cell k="Date:" v={fdate(rx.rxDate)} />
         <Cell k="Patient ID:" v={patient.patientId} /><Cell k="Contact:" v={patient.phone} /><Cell k="Rx No.:" v={rx.rxId} />
-        <Cell k="B.P.:" v={rx.bp} /><div className="col-span-2"><Cell k="Other vitals:" v={rx.vitals} /></div>
+        {rx.bp.trim() && <Cell k="B.P.:" v={rx.bp} />}{rx.vitals.trim() && <div className="col-span-2"><Cell k="Other vitals:" v={rx.vitals} /></div>}
       </div>
       <Section label="History" text={rx.history} />
       <Section label="O/E (clinical examination)" text={rx.examination} />

@@ -4,7 +4,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ClipboardList, ImagePlus, Plus, Printer, Search, X } from 'lucide-react';
+import { ChevronDown, ClipboardList, Copy, ImagePlus, Plus, Printer, Search, X } from 'lucide-react';
 import type { Prescription, PatientProfile, RxImage } from '@core/clinical';
 import { api, apiUpload, ApiError, ws as wsPath } from '../lib/api';
 import { useWs } from '../lib/workspace';
@@ -15,37 +15,43 @@ import { Field, PatientPicker, errText, fdate, useClinic, useDebounced, useToday
 import { DocumentWhatsApp } from './DocumentWhatsApp';
 import { DoctorFilter, useDoctorFilter } from './DoctorFilter';
 import { PatientForm } from './Register';
-import { COMMON_CONDITIONS } from './conditions';
+import { conditionChoices } from './conditions';
+import { blankForm, copyFromLast, fromRx, lastPrescription, type Form } from './rxForm';
+import { cn } from '../lib/cn';
 
 const MAX_BYTES = 5 * 1024 * 1024;
 
 interface Suggestion { diagnosis: string; count: number; lastUsed: string | null; treatmentPlan: string; advice: string }
 /** Condition shortcuts under the Diagnosis box: the conditions THIS clinic has treated (most used first, remembered from saved prescriptions), then common ones. Choosing a remembered condition also
  *  offers its last treatment / advice into the boxes that are still EMPTY (never over the doctor's own text). */
+const FIRST_CHIPS = 6;
 function ConditionSuggestions({ f, set }: { f: Form; set: <K extends keyof Form>(k: K, v: Form[K]) => void }) {
-  const { ws } = useWs(); const toast = useToast();
+  const { ws } = useWs(); const toast = useToast(); const [more, setMore] = useState(false);
   const sugg = useQuery({ queryKey: ['rx-suggestions', ws.id], queryFn: () => api<Suggestion[]>(wsPath(ws.id, '/prescriptions/suggestions')), staleTime: 60000 });
-  const typed = f.diagnosis.trim().toLowerCase(); const fits = (t: string) => !typed || t.toLowerCase().includes(typed);
-  const learned = (sugg.data || []).filter((s) => fits(s.diagnosis) && s.diagnosis.toLowerCase() !== typed).slice(0, 8);
-  const seen = new Set((sugg.data || []).map((s) => s.diagnosis.toLowerCase()));
-  const common = COMMON_CONDITIONS.filter((c) => !seen.has(c.toLowerCase()) && fits(c) && c.toLowerCase() !== typed).slice(0, typed ? 6 : 10);
-  if (!learned.length && !common.length) return null;
+  const typed = f.diagnosis.trim().toLowerCase();
+  // ONE row: this clinic's own conditions first (they also bring their last treatment), then common ones; the same condition is never shown twice
+  const choices = conditionChoices((sugg.data || []).map((s) => s.diagnosis), f.diagnosis).slice(0, 16);
+  if (!choices.length) return null;
+  const shown = more ? choices : choices.slice(0, FIRST_CHIPS);
   const setDiagnosis = (d: string) => set('diagnosis', f.diagnosis.trim() && !d.toLowerCase().includes(typed) ? `${f.diagnosis.trim()}; ${d}` : d);
-  const pickLearned = (s: Suggestion) => {
-    setDiagnosis(s.diagnosis); const filled: string[] = [];
+  const pick = (name: string) => {
+    setDiagnosis(name); setMore(false);
+    const s = (sugg.data || []).find((x) => x.diagnosis === name); if (!s) return;
+    const filled: string[] = [];
     if (!f.treatmentPlan.trim() && s.treatmentPlan) { set('treatmentPlan', s.treatmentPlan); filled.push('treatment'); }
     if (!f.advice.trim() && s.advice) { set('advice', s.advice); filled.push('advice'); }
     if (filled.length) toast('ok', `Filled the ${filled.join(' and ')} from your last prescription for this condition${s.lastUsed ? ` (${fdate(s.lastUsed)})` : ''}. Please review and edit.`);
   };
-  const chip = 'rounded-full border border-line-2 bg-surface px-2.5 py-1 text-[12.5px] text-fg hover:bg-surface-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent';
+  const chip = 'rounded-full border border-line-2 bg-surface px-2.5 py-1.5 text-[12.5px] text-fg hover:bg-surface-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent';
   return (
-    <div className="-mt-1 space-y-2 sm:col-span-2" aria-label="Condition suggestions">
-      {learned.length > 0 && <div><div className="label mb-1">Treated at this clinic (tap to use, with the last treatment)</div><div className="flex flex-wrap gap-1.5">{learned.map((s) => <button key={s.diagnosis} type="button" className={chip} onClick={() => pickLearned(s)} title={s.treatmentPlan ? 'Also fills the empty treatment / advice boxes' : undefined}>{s.diagnosis} <span className="text-fg-2">· {s.count}×</span></button>)}</div></div>}
-      {common.length > 0 && <div><div className="label mb-1">Common conditions</div><div className="flex flex-wrap gap-1.5">{common.map((c) => <button key={c} type="button" className={chip} onClick={() => setDiagnosis(c)}>{c}</button>)}</div></div>}
+    <div className="-mt-1.5 flex flex-wrap gap-1.5 sm:col-span-2" aria-label="Condition suggestions">
+      {shown.map((c) => <button key={c.name} type="button" className={cn(chip, c.learned && 'border-blue/40')} onClick={() => pick(c.name)} title={c.learned ? 'Treated at this clinic: also fills the empty treatment and advice' : undefined}>{c.name}</button>)}
+      {choices.length > FIRST_CHIPS && <button type="button" className={cn(chip, 'border-dashed text-fg-2')} onClick={() => setMore((m) => !m)} aria-expanded={more}>{more ? 'Less' : `More (${choices.length - FIRST_CHIPS})`}</button>}
     </div>
   );
 }
-type Form = { patient: { id: string; name: string } | null; rxDate: string; treatingPhysio: string; bp: string; vitals: string; history: string; examination: string; diagnosis: string; treatmentPlan: string; exercises: string; advice: string; followUpOn: string };
+
+
 type Pending = { key: string; blob: Blob; name: string; url: string; caption: string; state: 'ready' | 'uploading' | 'failed'; error?: string };
 
 const dataUrl = (b: Blob) => new Promise<string>((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result)); r.onerror = () => rej(new Error('Could not preview this photo')); r.readAsDataURL(b); });   // data: (not blob:) keeps the strict image policy
@@ -102,8 +108,6 @@ function List() {
   );
 }
 
-const blankForm = (today: string, patient: Form['patient'] = null): Form => ({ patient, rxDate: today, treatingPhysio: '', bp: '', vitals: '', history: '', examination: '', diagnosis: '', treatmentPlan: '', exercises: '', advice: '', followUpOn: '' });
-const fromRx = (r: Prescription): Form => ({ patient: { id: r.patientId, name: r.patientName }, rxDate: r.rxDate || '', treatingPhysio: r.treatingPhysio, bp: r.bp, vitals: r.vitals, history: r.history, examination: r.examination, diagnosis: r.diagnosis, treatmentPlan: [r.treatmentPlan, r.exercises].filter(Boolean).join('\n\n'), exercises: '', advice: r.advice, followUpOn: r.followUpOn || '' });
 
 function Editor({ rxId }: { rxId: string }) {
   const { ws, me } = useWs(); const nav = useNavigate(); const qc = useQueryClient(); const toast = useToast(); const today = useToday();
@@ -118,6 +122,7 @@ function Editor({ rxId }: { rxId: string }) {
   const [version, setVersion] = useState<number | undefined>();
   const [pending, setPending] = useState<Pending[]>([]);
   const [photoErr, setPhotoErr] = useState(''); const [newPatient, setNewPatient] = useState(false); const [conflict, setConflict] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(false);
   const file = useRef<HTMLInputElement>(null);
   const loaded = useRef('');
   useEffect(() => {   // load the saved sheet into the form once per version
@@ -185,6 +190,11 @@ function Editor({ rxId }: { rxId: string }) {
   const savedImages = saved.data?.images || [];
   const canPrint = !isNew && !dirty && !!saved.data;
   const info = useMemo(() => patientInfo.data?.patient, [patientInfo.data]);
+  // the patient's previous sheet (a new prescription only): one tap copies it into the empty boxes
+  const last = isNew && patientInfo.data && patientInfo.data.patient.patientId === f.patient?.id ? lastPrescription(patientInfo.data.prescriptions) : null;
+  const copyLast = () => { if (!last) return; const r = copyFromLast(f, last); setF(r.form); if (r.form.history.trim() || r.form.examination.trim()) setMoreOpen(true);
+    toast(r.filled.length ? 'ok' : 'bad', r.filled.length ? `Copied the ${r.filled.join(', ')} from ${fdate(last.rxDate)}. Change only what is new today.` : 'Nothing to copy: those boxes already have text.'); };
+  const showMore = moreOpen || !!(f.history.trim() || f.examination.trim());   // History and examination stay folded away unless they have text
   if (!isNew && saved.isLoading) return <Page title="Prescription"><SkeletonRows rows={8} /></Page>;
   if (!isNew && saved.error) return <Page title="Prescription"><ErrorState error={saved.error} retry={() => saved.refetch()} /></Page>;
 
@@ -196,11 +206,15 @@ function Editor({ rxId }: { rxId: string }) {
       {conflict && <div role="alert" className="mb-4 rounded-xl border border-warn/40 bg-warn/10 p-3 text-[13px]">Someone else saved a newer version of this prescription. <button className="font-medium underline" onClick={() => { loaded.current = ''; qc.invalidateQueries({ queryKey: ['rx', ws.id, rxId] }).then(() => saved.refetch()); }}>Reload it</button> and apply your edit again (what you typed here will be replaced).</div>}
       <div className="grid gap-5 lg:grid-cols-[1fr_340px]">
         <Card className="p-4 sm:p-5">
-          <div className="grid gap-3.5 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">   {/* grid-cols-1 = minmax(0, 1fr): a long line never widens the form past the screen */}
             <Field label="Patient" required className="sm:col-span-2" hint={isNew ? <button type="button" className="underline" onClick={() => setNewPatient(true)}>Not registered yet? Add a new patient</button> : undefined}>
               <PatientPicker value={f.patient} onChange={(p) => set('patient', p)} disabled={!isNew} />
             </Field>
             {info && <div className="sm:col-span-2 -mt-1 flex flex-wrap gap-x-4 gap-y-1 text-[12.5px] text-fg-2"><span>Patient ID: <b className="font-medium text-fg">{info.patientId}</b></span>{info.age && <span>Age: {info.age}</span>}{info.sex && <span>Sex: {info.sex}</span>}{info.phone && <span>{info.phone}</span>}</div>}
+            {last && <button type="button" onClick={copyLast} className="press flex min-w-0 items-center gap-2.5 rounded-xl border border-blue/30 bg-blue/5 px-3.5 py-3 text-left text-[13.5px] sm:col-span-2">
+              <Copy className="h-4 w-4 shrink-0 text-blue-bright" />
+              <span className="min-w-0"><span className="block font-semibold">Copy from last visit ({fdate(last.rxDate)})</span><span className="block truncate text-[12.5px] text-fg-2">{last.diagnosis || 'Previous prescription'} · fills only the empty boxes</span></span>
+            </button>}
             <Field label="Date"><Input type="date" value={f.rxDate} onChange={(e) => set('rxDate', e.target.value)} /></Field>
             <Field label="Treating physiotherapist" required={!me.user.clinician && physios.length > 0}>
               {me.user.clinician || !physios.length
@@ -212,11 +226,23 @@ function Editor({ rxId }: { rxId: string }) {
                   </Select>}
             </Field>
             <datalist id="physios">{physios.map((c) => <option key={c.name} value={c.name} />)}</datalist>
-            <Field label="Blood pressure"><Input value={f.bp} onChange={(e) => set('bp', e.target.value)} placeholder="e.g. 120/80" maxLength={40} /></Field>
-            <Field label="Other vitals"><Input value={f.vitals} onChange={(e) => set('vitals', e.target.value)} maxLength={300} /></Field>
-            <Field label="Clinical history" className="sm:col-span-2"><Textarea value={f.history} onChange={(e) => set('history', e.target.value)} rows={3} maxLength={4000} /></Field>
-            <Field label="O/E: clinical examination findings" className="sm:col-span-2"><Textarea value={f.examination} onChange={(e) => set('examination', e.target.value)} rows={3} maxLength={4000} /></Field>
-            <Field label="Diagnosis" className="sm:col-span-2" hint="Entered by the clinician. Tap a suggestion below to save typing; nothing is saved until you save the prescription."><Textarea value={f.diagnosis} onChange={(e) => set('diagnosis', e.target.value)} rows={2} maxLength={2000} /></Field>
+            {/* BP and the other vitals share one line */}
+            <div className="grid grid-cols-[minmax(96px,34%)_1fr] gap-3 sm:col-span-2">
+              <Field label="BP"><Input value={f.bp} onChange={(e) => set('bp', e.target.value)} placeholder="120/80" maxLength={40} /></Field>
+              <Field label="Other vitals (optional)"><Input value={f.vitals} onChange={(e) => set('vitals', e.target.value)} placeholder="Pulse, SpO2, weight" maxLength={300} /></Field>
+            </div>
+            <div className="sm:col-span-2">
+              <button type="button" onClick={() => setMoreOpen((o) => !o)} aria-expanded={showMore} disabled={showMore && !moreOpen}
+                className="press flex w-full items-center justify-between gap-2 rounded-lg border border-dashed border-line-2 px-3 py-2.5 text-left text-[13.5px] font-medium text-fg-2 disabled:cursor-default">
+                <span>More details <span className="font-normal text-muted">· history, examination (O/E)</span></span>
+                <ChevronDown className={cn('h-4 w-4 shrink-0 transition-transform', showMore && 'rotate-180')} />
+              </button>
+              {showMore && <div className="mt-3 grid gap-3.5">
+                <Field label="Clinical history"><Textarea value={f.history} onChange={(e) => set('history', e.target.value)} rows={3} maxLength={4000} /></Field>
+                <Field label="O/E: clinical examination findings"><Textarea value={f.examination} onChange={(e) => set('examination', e.target.value)} rows={3} maxLength={4000} /></Field>
+              </div>}
+            </div>
+            <Field label="Diagnosis" className="sm:col-span-2"><Textarea value={f.diagnosis} onChange={(e) => set('diagnosis', e.target.value)} rows={2} maxLength={2000} placeholder="Type, or tap a suggestion below" /></Field>
             <ConditionSuggestions f={f} set={set} />
             <Field label="Physiotherapy treatment, exercises & instructions" className="sm:col-span-2"><Textarea value={f.treatmentPlan} onChange={(e) => set('treatmentPlan', e.target.value)} rows={4} maxLength={4000} /></Field>
             <Field label="Advice" className="sm:col-span-2"><Textarea value={f.advice} onChange={(e) => set('advice', e.target.value)} rows={3} maxLength={4000} /></Field>
