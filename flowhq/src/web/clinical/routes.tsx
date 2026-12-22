@@ -9,12 +9,14 @@ const Attendance = lazy(() => import('./Attendance'));
 const StaffAttendance = lazy(() => import('./StaffAttendance'));
 const SharedDocument = lazy(() => import('./SharedDocument'));
 const Expenses = lazy(() => import('./Expenses'));
+const DailyPayments = lazy(() => import('./DailyPayments'));
 const Schedule = lazy(() => import('./Schedule'));
 const PaymentManagement = lazy(() => import('./PaymentManagement'));
 const PrintPrescription = lazy(() => import('./PrintPages').then((m) => ({ default: m.PrintPrescription })));
 const PrintInvoice = lazy(() => import('./PrintPages').then((m) => ({ default: m.PrintInvoice })));
 const PrintCollections = lazy(() => import('./PrintPages').then((m) => ({ default: m.PrintCollections })));
 const PrintExpenses = lazy(() => import('./PrintPages').then((m) => ({ default: m.PrintExpenses })));
+const PrintDailyPayments = lazy(() => import('./PrintPages').then((m) => ({ default: m.PrintDailyPayments })));
 
 // opened without signing in: the signed link in the address is the only key
 export const PUBLIC_PAGES: Array<{ path: string; el: ReactElement }> = [{ path: '/d/:wsId/:token', el: <SharedDocument /> }];
@@ -23,6 +25,7 @@ export const CLINICAL_PAGES: Array<{ module: ModuleKey; path: string; el: ReactE
   { module: 'patients', path: 'patients/:patientId?', el: <Register /> },
   { module: 'prescriptions', path: 'prescriptions/:rxId?', el: <Prescriptions /> },
   { module: 'invoices', path: 'invoices/:invoiceNo?', el: <Invoices /> },
+  { module: 'daily_payments', path: 'daily-payments', el: <DailyPayments /> },
   { module: 'visits', path: 'attendance', el: <Attendance /> },
   { module: 'staff_attendance', path: 'staff-attendance', el: <StaffAttendance /> },
   { module: 'expenses', path: 'expenses', el: <Expenses /> },
@@ -35,4 +38,5 @@ export const PRINT_PAGES: Array<{ module: ModuleKey; path: string; el: ReactElem
   { module: 'invoices', path: 'print/invoice/:invoiceNo', el: <PrintInvoice /> },
   { module: 'invoices', path: 'print/collections/:month', el: <PrintCollections /> },
   { module: 'expenses', path: 'print/expenses/:month', el: <PrintExpenses /> },
+  { module: 'daily_payments', path: 'print/daily-payments/:month', el: <PrintDailyPayments /> },
 ];

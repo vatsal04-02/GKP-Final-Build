@@ -32,6 +32,12 @@ export const STAFF_COLUMNS: Record<(typeof STAFF_TABLE_NAMES)[number], Array<[st
 export const EXPENSES = 'Expenses';
 export const EXPENSE_COLUMNS: Array<[string, ColType]> = [['Expense_ID', 'Text'], ['Serial_No', 'Int'], ['Expense_Date', 'Date'], ['Spent_On', 'Text'], ['Amount_Paise', 'Int'], ['Signed_By', 'Text'], ['Signature', 'Attachments'],
   ['Idem_Key', 'Text'], ['Cancelled', 'Bool'], ['Cancel_Reason', 'Text'], ['Cancelled_By', 'Text'], ['Cancelled_At', 'DateTime'], ...STAMP];
+// OPTIONAL too: the daily payment book (money a doctor takes from a patient day by day, with no invoice). Only the "Daily payments" page needs it.
+// It is kept apart from Invoices / Payments on purpose: nothing here is added to the invoice totals, so an invoice made later never counts the money twice.
+export const DAILY_PAYMENTS = 'Daily_Payments';
+export const DAILY_PAYMENT_COLUMNS: Array<[string, ColType]> = [['Entry_ID', 'Text'], ['Paid_On', 'Date'], ['Patient_ID', 'Text'], ['Patient_Name', 'Text'], ['Amount_Paise', 'Int'],
+  ['Method', ['Cash', 'UPI', 'Card', 'Bank transfer', 'Cheque', 'Other']], ['Doctor', 'Text'], ['Notes', 'Text'],
+  ['Idem_Key', 'Text'], ['Cancelled', 'Bool'], ['Cancel_Reason', 'Text'], ['Cancelled_By', 'Text'], ['Cancelled_At', 'DateTime'], ...STAMP];
 // OPTIONAL too: sending invoices and prescriptions to WhatsApp (needs BOTH): who agreed, and each private link with its send result.
 export const DOC_CONSENT = 'Document_Consent';
 export const DOC_LINKS = 'Document_Links';
@@ -42,7 +48,7 @@ export const DOCUMENT_COLUMNS: Record<(typeof DOCUMENT_TABLE_NAMES)[number], Arr
     ['Sent_At', 'DateTime'], ['Expires_At', 'DateTime'], ['Revoked', 'Bool'], ...STAMP],
 };
 // what npm run provision-records creates: the required tables plus the optional ones
-export const ALL_RECORD_COLUMNS: Record<string, Array<[string, ColType]>> = { ...RECORD_COLUMNS, ...STAFF_COLUMNS, [EXPENSES]: EXPENSE_COLUMNS, ...DOCUMENT_COLUMNS };
+export const ALL_RECORD_COLUMNS: Record<string, Array<[string, ColType]>> = { ...RECORD_COLUMNS, ...STAFF_COLUMNS, [EXPENSES]: EXPENSE_COLUMNS, [DAILY_PAYMENTS]: DAILY_PAYMENT_COLUMNS, ...DOCUMENT_COLUMNS };
 export const colNames = (t: keyof typeof RECORD_COLUMNS) => RECORD_COLUMNS[t].map(([n]) => n);
 // Grist column definition for the provisioning tool
 export function gristField(label: string, t: ColType): { type: string; label: string; widgetOptions?: string } {

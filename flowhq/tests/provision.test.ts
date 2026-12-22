@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { provision, type ProvisionClient } from '../src/server/records/provision';
-import { ALL_RECORD_COLUMNS, DOCUMENT_COLUMNS, DOCUMENT_TABLE_NAMES, EXPENSES, EXPENSE_COLUMNS, RECORD_COLUMNS, RECORD_TABLE_NAMES, STAFF_ATT, STAFF_COLUMNS, STAFF_MEMBERS, STAFF_SETTINGS, STAFF_TABLE_NAMES } from '../src/server/records/schema';
+import { ALL_RECORD_COLUMNS, DAILY_PAYMENTS, DAILY_PAYMENT_COLUMNS, DOCUMENT_COLUMNS, DOCUMENT_TABLE_NAMES, EXPENSES, EXPENSE_COLUMNS, RECORD_COLUMNS, RECORD_TABLE_NAMES, STAFF_ATT, STAFF_COLUMNS, STAFF_MEMBERS, STAFF_SETTINGS, STAFF_TABLE_NAMES } from '../src/server/records/schema';
 
 function fake(existing: Record<string, string[]>) {
   const calls: string[] = [];
@@ -48,30 +48,39 @@ describe('provisioning with the optional staff and expense tables (what npm run 
   const create = (t: (typeof STAFF_TABLE_NAMES)[number]) => `create ${t} ${STAFF_COLUMNS[t].length}`;
   const createExpenses = `create ${EXPENSES} ${EXPENSE_COLUMNS.length}`;
   const createDocs = DOCUMENT_TABLE_NAMES.map((t) => `create ${t} ${DOCUMENT_COLUMNS[t].length}`);
-  it('PRODUCTION CASE: a clinic with the required, staff and expense tables gets only the two document tables', async () => {
+  const createDaily = `create ${DAILY_PAYMENTS} ${DAILY_PAYMENT_COLUMNS.length}`;
+  it('PRODUCTION CASE for Daily_Payments: a clinic with every other table gets only Daily_Payments, and a second run does nothing', async () => {
+    const f = fake({ ...required, ...Object.fromEntries(STAFF_TABLE_NAMES.map((t) => [t, STAFF_COLUMNS[t].map(([n]) => n)])), [EXPENSES]: EXPENSE_COLUMNS.map(([n]) => n), ...Object.fromEntries(DOCUMENT_TABLE_NAMES.map((t) => [t, DOCUMENT_COLUMNS[t].map(([n]) => n)])) });
+    const before = JSON.stringify(f.existing);
+    expect((await provision(f.c, 'DOC', true, () => {}, ALL_RECORD_COLUMNS)).changes).toBe(1);
+    expect(f.calls).toEqual([createDaily]);
+    const after = { ...f.existing }; delete after[DAILY_PAYMENTS]; expect(JSON.stringify(after)).toBe(before);   // nothing else renamed, retyped, added or removed
+    f.calls.length = 0; expect((await provision(f.c, 'DOC', true, () => {}, ALL_RECORD_COLUMNS)).changes).toBe(0); expect(f.calls).toEqual([]);
+  });
+  it('a clinic with the required, staff and expense tables gets only the daily payment and two document tables', async () => {
     const f = fake({ ...required, ...Object.fromEntries(STAFF_TABLE_NAMES.map((t) => [t, STAFF_COLUMNS[t].map(([n]) => n)])), [EXPENSES]: EXPENSE_COLUMNS.map(([n]) => n) });
-    expect((await provision(f.c, 'DOC', true, () => {}, ALL_RECORD_COLUMNS)).changes).toBe(2);
-    expect(f.calls).toEqual(createDocs);
+    expect((await provision(f.c, 'DOC', true, () => {}, ALL_RECORD_COLUMNS)).changes).toBe(3);
+    expect(f.calls).toEqual([createDaily, ...createDocs]);
   });
   it('on a clinic that has the required tables, adds ONLY the optional tables and touches nothing else', async () => {
     const f = fake({ ...required });
     const r = await provision(f.c, 'DOC', true, () => {}, ALL_RECORD_COLUMNS);
-    expect(f.calls).toEqual([...STAFF_TABLE_NAMES.map(create), createExpenses, ...createDocs]); expect(r.changes).toBe(6);
-    expect(Object.keys(f.existing).sort()).toEqual([...RECORD_TABLE_NAMES, ...STAFF_TABLE_NAMES, EXPENSES, ...DOCUMENT_TABLE_NAMES].sort());
+    expect(f.calls).toEqual([...STAFF_TABLE_NAMES.map(create), createExpenses, createDaily, ...createDocs]); expect(r.changes).toBe(7);
+    expect(Object.keys(f.existing).sort()).toEqual([...RECORD_TABLE_NAMES, ...STAFF_TABLE_NAMES, EXPENSES, DAILY_PAYMENTS, ...DOCUMENT_TABLE_NAMES].sort());
   });
   it('PRODUCTION CASE (v2 deployed): Staff_Attendance (with the two old clock-time columns) and Staff_Members already exist: only Staff_Settings (and the later optional tables) are created, nothing else is touched', async () => {
     const legacy = [...STAFF_COLUMNS[STAFF_ATT].map(([n]) => n), 'Check_In', 'Check_Out'];
     const members = STAFF_COLUMNS[STAFF_MEMBERS].map(([n]) => n);
     const f = fake({ ...required, [STAFF_ATT]: legacy, [STAFF_MEMBERS]: members });
     const r = await provision(f.c, 'DOC', true, () => {}, ALL_RECORD_COLUMNS);
-    expect(f.calls).toEqual([create(STAFF_SETTINGS), createExpenses, ...createDocs]); expect(r.changes).toBe(4);
+    expect(f.calls).toEqual([create(STAFF_SETTINGS), createExpenses, createDaily, ...createDocs]); expect(r.changes).toBe(5);
     expect(f.existing[STAFF_ATT]).toEqual(legacy); expect(f.existing[STAFF_MEMBERS]).toEqual(members);   // nothing renamed, retyped, added or removed
     expect((await provision(f.c, 'DOC', true, () => {}, ALL_RECORD_COLUMNS)).changes).toBe(0);
   });
   it('a dry run reports them without creating anything, and a second apply finds nothing to do', async () => {
     const f = fake({ ...required }); const lines: string[] = [];
-    expect((await provision(f.c, 'DOC', false, (l) => lines.push(l), ALL_RECORD_COLUMNS)).changes).toBe(6);
-    expect(f.calls).toEqual([]); expect(lines).toEqual([...STAFF_TABLE_NAMES.map((t) => `would create table ${t} (${STAFF_COLUMNS[t].length} columns)`), `would create table ${EXPENSES} (${EXPENSE_COLUMNS.length} columns)`, ...DOCUMENT_TABLE_NAMES.map((t) => `would create table ${t} (${DOCUMENT_COLUMNS[t].length} columns)`)]);
+    expect((await provision(f.c, 'DOC', false, (l) => lines.push(l), ALL_RECORD_COLUMNS)).changes).toBe(7);
+    expect(f.calls).toEqual([]); expect(lines).toEqual([...STAFF_TABLE_NAMES.map((t) => `would create table ${t} (${STAFF_COLUMNS[t].length} columns)`), `would create table ${EXPENSES} (${EXPENSE_COLUMNS.length} columns)`, `would create table ${DAILY_PAYMENTS} (${DAILY_PAYMENT_COLUMNS.length} columns)`, ...DOCUMENT_TABLE_NAMES.map((t) => `would create table ${t} (${DOCUMENT_COLUMNS[t].length} columns)`)]);
     await provision(f.c, 'DOC', true, () => {}, ALL_RECORD_COLUMNS); f.calls.length = 0;
     expect((await provision(f.c, 'DOC', true, () => {}, ALL_RECORD_COLUMNS)).changes).toBe(0); expect(f.calls).toEqual([]);
   });

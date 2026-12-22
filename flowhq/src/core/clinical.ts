@@ -93,6 +93,22 @@ export interface Expense {
 export interface ExpenseMonth { month: string; today: string; canCancel: boolean; totalPaise: number; count: number; rows: Expense[] }   // totals leave cancelled entries out
 export interface ExpenseInput { date: string; spentOn: string; amountPaise: number; signedBy: string; signature: string; idemKey: string }   // signature: a PNG data URL
 
+// ---- daily payments: money a doctor takes from a patient day by day, without an invoice (one line per payment). Kept apart from invoices:
+// never added to the invoice totals, Monthly collections or the patient register's dues. Only added to; a wrong line is cancelled (it stays, struck through).
+export interface DailyPayment {
+  entryId: string; date: string; patientId: string; patientName: string; amountPaise: number; method: PaymentMethod; doctor: string; notes: string;
+  cancelled: boolean; cancelReason: string; cancelledBy: string; cancelledAt: string | null; createdBy: string; createdAt: string | null;
+  canCancel: boolean;   // for the person looking: an admin always; whoever entered it, on the day they entered it
+}
+// One month, or one patient's whole history. Every total leaves cancelled lines out.
+export interface DailyPaymentList {
+  month: string | null; patientId: string | null; today: string; totalPaise: number; count: number;
+  byMethod: Partial<Record<PaymentMethod, number>>;
+  doctors: Array<{ name: string; count: number; amountPaise: number }>;   // per doctor; empty for a doctor's own login
+  rows: DailyPayment[];                                                     // oldest first
+}
+export interface DailyPaymentInput { date: string; patientId: string; amountPaise: number; method: PaymentMethod; notes: string; doctor?: string; idemKey: string }
+
 export interface PatientProfile { patient: PatientRow; prescriptions: Prescription[]; invoices: Invoice[]; payments: Payment[]; visits: Visit[] }
 
 export interface ClinicProfile {

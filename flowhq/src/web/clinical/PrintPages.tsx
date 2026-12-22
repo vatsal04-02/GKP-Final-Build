@@ -8,8 +8,9 @@ import { api, ws as wsPath } from '../lib/api';
 import { useWs } from '../lib/workspace';
 import { Button } from '../components/ui/primitives';
 import { ErrorState, Skeleton } from '../components/ui/feedback';
-import { CollectionsDocument, ExpensesDocument, InvoiceDocument, PrescriptionDocument } from './documents';
+import { CollectionsDocument, DailyPaymentsDocument, ExpensesDocument, InvoiceDocument, PrescriptionDocument } from './documents';
 import { useExpenses } from './Expenses';
+import { useDailyPayments } from './DailyPayments';
 import { monthName, useCollections } from './Collections';
 import { useClinic } from './common';
 
@@ -111,6 +112,18 @@ export function PrintExpenses() {
   return (
     <Frame title={`Expenses ${month}`} back={`/w/${ws.id}/expenses?month=${month}`} ready={ready}>
       {err ? <ErrorState error={err} /> : !ready ? <Loading /> : <ExpensesDocument clinic={clinic.data!} title={monthName(month)} data={list.data!} signatureSrc={(id) => `/api${wsPath(ws.id, `/expenses/${id}/signature`)}`} />}
+    </Frame>
+  );
+}
+
+export function PrintDailyPayments() {
+  const { ws } = useWs(); const { month = '' } = useParams();
+  const clinic = useClinic(); const list = useDailyPayments({ month });
+  const err = list.error || clinic.error;
+  const ready = !!(list.data && list.data.month === month && clinic.data);
+  return (
+    <Frame title={`Daily payments ${month}`} back={`/w/${ws.id}/daily-payments?view=month&month=${month}`} ready={ready}>
+      {err ? <ErrorState error={err} /> : !ready ? <Loading /> : <DailyPaymentsDocument clinic={clinic.data!} title={monthName(month)} data={list.data!} />}
     </Frame>
   );
 }

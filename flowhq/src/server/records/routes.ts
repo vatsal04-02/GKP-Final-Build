@@ -140,6 +140,20 @@ export function recordsRoutes(opts: RecordsRouteOptions = {}) {
     return c.body(bytes as unknown as ArrayBuffer, 200, { 'Content-Type': 'image/png', 'Cache-Control': 'private, no-store', 'Content-Disposition': 'inline; filename="signature.png"' });
   });
 
+  // ---- daily payments (taken without an invoice). Everyone who can open the workspace may record; a doctor's login records under its own name
+  // and reads only its own lines; anyone else names the doctor (or none: front desk / admin). Cancelling is checked by the service.
+  const dailySvc = (c: Context<E>): RecordsService => { const s = svc(c); if (!c.get('backend').supported.modules.includes('daily_payments')) throw bad('daily_payments_unavailable', 'Daily payments are not set up for this workspace yet', 404); return s; };
+  r.get('/daily-payments', async (c) => { const sv = dailySvc(c); return c.json(await sv.dailyPayments({ month: c.req.query('month') || '', patientId: c.req.query('patient') || '' }, who(c), scope(c))); });
+  r.post('/daily-payments', async (c) => {
+    const sv = dailySvc(c);
+    const b = z.object({ date, patientId: z.string().min(1).max(40), amountPaise: paise, method: z.enum(PAYMENT_METHODS), notes: text(600), doctor: text(120).optional(), idemKey: z.string().min(8).max(64) }).parse(await c.req.json());
+    if (doctorOf(c) || !b.doctor?.trim()) delete b.doctor;
+    else { const hit = sv.clinic().clinicians.find((x) => x.name.trim().toLowerCase() === b.doctor!.trim().toLowerCase()); if (!hit) throw bad('unknown_doctor', 'Unknown doctor', 400); b.doctor = hit.name; }
+    const out = await sv.addDailyPayment(b, who(c));
+    return c.json(out, out.duplicate ? 200 : 201);
+  });
+  r.post('/daily-payments/:id/cancel', async (c) => { const sv = dailySvc(c); return c.json(await sv.cancelDailyPayment(c.req.param('id'), z.object({ reason: z.string().max(300) }).parse(await c.req.json()).reason, who(c), doctorScope(c))); });
+
   // ---- staff attendance: the clinic's own people. Team list = every login that can open this workspace + doctors in config/clinic.json who have no login.
   // Admin and front desk may mark anyone; a doctor's own login sees and marks only itself. The page exists only once the Staff_Attendance table does.
   const staffSvc = (c: Context<E>): RecordsService => { const s = svc(c); if (!c.get('backend').supported.modules.includes('staff_attendance')) throw bad('staff_attendance_unavailable', 'Staff attendance is not set up for this workspace yet', 404); return s; };

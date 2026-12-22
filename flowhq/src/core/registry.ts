@@ -13,6 +13,7 @@ export const MODULES: Record<ModuleKey, ModuleDef> = {
   patients: { key: 'patients', core: false, label: 'Patients', page: '/patients', icon: 'user-round', shortcut: 'g p', order: 3.2 },
   prescriptions: { key: 'prescriptions', core: false, label: 'Prescriptions', page: '/prescriptions', icon: 'clipboard-list', shortcut: 'g n', order: 3.4, tabLabel: 'Rx' },
   invoices: { key: 'invoices', core: false, label: 'Invoices & Payments', page: '/invoices', icon: 'receipt', shortcut: 'g v', order: 3.6 },
+  daily_payments: { key: 'daily_payments', core: false, label: 'Daily payments', page: '/daily-payments', icon: 'hand-coins', shortcut: 'g o', order: 3.65 },   // payments taken without an invoice; appears only when the Daily_Payments table exists
   visits: { key: 'visits', core: false, label: 'Attendance', page: '/attendance', icon: 'calendar-check', shortcut: 'g u', order: 3.8 },
   staff_attendance: { key: 'staff_attendance', core: false, label: 'Staff attendance', page: '/staff-attendance', icon: 'user-check', shortcut: 'g f', order: 3.9 },   // the clinic's own people; appears only when the Staff_Attendance table exists
   expenses: { key: 'expenses', core: false, label: 'Expenses', page: '/expenses', icon: 'wallet', shortcut: 'g e', order: 3.95 },   // appears only when the Expenses table exists
@@ -42,7 +43,7 @@ export const MOBILE_TABS: ModuleKey[][] = [['dashboard'], ['patients', 'contacts
 
 export const NAV_GROUPS: Array<{ key: string; label: string; modules: ModuleKey[] }> = [
   { key: 'care', label: 'Care', modules: ['inbox', 'contacts', 'patients', 'bookings', 'schedule', 'prescriptions', 'visits', 'staff_attendance'] },
-  { key: 'money', label: 'Money', modules: ['invoices', 'payments', 'expenses'] },
+  { key: 'money', label: 'Money', modules: ['daily_payments', 'invoices', 'payments', 'expenses'] },
   { key: 'system', label: 'System', modules: ['automations', 'tasks', 'reports', 'activity', 'ai', 'settings'] },
 ];
 export const CORE_MODULES = (Object.values(MODULES).filter((m) => m.core).map((m) => m.key));
@@ -132,7 +133,7 @@ export interface WorkspaceProfileInput {
   modules?: { enable?: ModuleKey[]; disable?: ModuleKey[] };
   dashboardMetrics?: MetricKey[];
 }
-const RECORDS_MODULES: ModuleKey[] = ['patients', 'prescriptions', 'invoices', 'visits', 'staff_attendance', 'expenses', 'schedule', 'payments'];
+const RECORDS_MODULES: ModuleKey[] = ['patients', 'prescriptions', 'invoices', 'visits', 'staff_attendance', 'expenses', 'daily_payments', 'schedule', 'payments'];
 export function resolveProfile(input: WorkspaceProfileInput, supported: { modules: ModuleKey[]; automations: AutomationKey[]; metrics: MetricKey[] }) {
   const p = INDUSTRIES[input.industry] || INDUSTRIES.custom;
   let terminology = mergeTerminology(p.terminology, input.terminology);

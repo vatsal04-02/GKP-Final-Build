@@ -21,6 +21,8 @@ export type ModuleKey =
   | 'staff_attendance'
   // the clinic's expense register: needs the optional Expenses table
   | 'expenses'
+  // the daily payment book (payments taken without an invoice): needs the optional Daily_Payments table
+  | 'daily_payments'
   // appointment booking control (calendar, appointments, doctors, the AI booking switch): shown only when the booking tables exist
   | 'schedule';
 

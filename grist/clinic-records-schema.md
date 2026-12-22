@@ -165,6 +165,24 @@ One row per patient per day (marking the same day again updates it). Feeds the M
 | Cancelled_At | DateTime | |
 | Created_At, Created_By | DateTime, Text | when it was entered, and by which login (email) |
 
+## Daily_Payments
+**Optional table** (the other clinical pages work without it; the "Daily payments" page appears only once it exists). The daily payment book: one row each time a patient pays the doctor, **without an invoice** (the invoice, if the patient asks for one later, is made separately on the Invoices page). **Kept apart from `Invoices` / `Payments` on purpose:** these rows are never added to the invoice totals, Monthly collections, the dashboard's "Collected" figure or the register's dues, so the money is never counted twice. **Rows are only ever added.** FLOW HQ never edits or deletes one: a wrong entry is cancelled with a reason (by an admin at any time, or by whoever entered it on the day they entered it), stays on the list struck through, and is left out of the totals. A doctor's login records under its own name and sees only its own rows. Changes are written to `Audit_Log` (`dailypay.add`, `dailypay.cancel`).
+| Column | Type | Notes |
+|---|---|---|
+| Entry_ID | Text | `DP-000001`, set by FLOW HQ, unique, never reused |
+| Paid_On | Date | the day the patient paid; never in the future |
+| Patient_ID | Text | must exist in Patients |
+| Patient_Name | Text | the patient's name when the payment was saved |
+| Amount_Paise | Integer | more than zero |
+| Method | Choice | Cash, UPI, Card, Bank transfer, Cheque, Other |
+| Doctor | Text | the doctor who took the money (a doctor's login: always its own name); empty = front desk / admin |
+| Notes | Text | up to 300 characters |
+| Idem_Key | Text | duplicate-submission guard |
+| Cancelled | Toggle | |
+| Cancel_Reason, Cancelled_By | Text | |
+| Cancelled_At | DateTime | |
+| Created_At, Created_By | DateTime, Text | when it was entered, and by which login (email) |
+
 ## Document_Consent
 **Optional table** (with `Document_Links`: sending invoices and prescriptions to WhatsApp appears only once both exist). **Every patient is included by default** (no row). A row with `Agreed` off means nothing is sent to that patient. Changes are written to `Audit_Log` (`whatsapp.consent`).
 | Column | Type | Notes |
@@ -202,7 +220,7 @@ Who did what, when. Never contains clinical text or image data.
 ## Access (set in Grist by the agency): verified recipe
 FLOW HQ writes with the API key of its own Grist user (the "service user", an **editor** of the clinic doc, read access to the registry doc). Left alone, every
 front-desk **editor** can create, change and delete rows in these tables directly in Grist (verified: before the rules below, an editor's write succeeded).
-So, in the clinic doc: **Access Rules** > add a table rule for each of the 8 required tables above (and for the optional tables `Staff_Attendance`, `Expenses`, `Document_Consent` and `Document_Links` once you have created them), with these two rules **in this order**:
+So, in the clinic doc: **Access Rules** > add a table rule for each of the 8 required tables above (and for the optional tables `Staff_Attendance`, `Expenses`, `Daily_Payments`, `Document_Consent` and `Document_Links` once you have created them), with these two rules **in this order**:
 
 | # | Condition (Advanced) | Permissions |
 |---|---|---|

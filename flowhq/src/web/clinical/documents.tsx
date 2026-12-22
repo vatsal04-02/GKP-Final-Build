@@ -1,7 +1,7 @@
 // Printable A4 documents: the prescription / treatment sheet and the invoice. Plain black-on-white (readable in black-and-white
 // printing); the page chrome (buttons, nav) is never part of these components. Clinic identity comes from the server (config/clinic.json).
 import type { ReactNode } from 'react';
-import type { ClinicProfile, Collections, ExpenseMonth, Invoice, Patient, Prescription, QrCollections } from '@core/clinical';
+import type { ClinicProfile, Collections, DailyPaymentList, ExpenseMonth, Invoice, Patient, Prescription, QrCollections } from '@core/clinical';
 import { amountInWords } from '@core/money';
 import { fdate, rs } from './common';
 
@@ -196,6 +196,35 @@ export function ExpensesDocument({ clinic, title, data, signatureSrc }: { clinic
         </tbody>
       </table>
       {!data.rows.length && <p className="mt-3 text-center">No expenses recorded in this month.</p>}
+    </article>
+  );
+}
+
+// The daily payment book on paper, for one month: date, patient, paid by, doctor, amount. Cancelled lines stay, struck through, and are left out of the total.
+export function DailyPaymentsDocument({ clinic, title, data }: { clinic: ClinicProfile; title: string; data: DailyPaymentList }) {
+  const cell = 'border border-black px-1.5 py-1 align-middle [@media_screen_and_(max-width:640px)]:px-0.5';
+  const methods = Object.entries(data.byMethod).map(([m, p]) => `${m} ${rs(p)}`).join(' · ');
+  return (
+    <article className="paper text-[10.5pt]" aria-label="Daily payments">
+      <Letterhead clinic={clinic} big />
+      <div className="keep mt-2 text-center text-[12pt] font-bold uppercase tracking-[0.2em]">Daily payments: {title}</div>
+      <table className="mt-3 w-full table-fixed border-collapse text-[10pt] [@media_screen_and_(max-width:640px)]:text-[10px]">
+        <colgroup><col style={{ width: '15%' }} /><col style={{ width: '33%' }} /><col style={{ width: '13%' }} /><col style={{ width: '22%' }} /><col style={{ width: '17%' }} /></colgroup>
+        <thead><tr className="text-left uppercase">{['Date', 'Patient', 'Paid by', 'Doctor', 'Amount'].map((h) => <th key={h} className={`${cell} font-bold ${h === 'Amount' ? 'text-right' : ''}`}>{h}</th>)}</tr></thead>
+        <tbody>
+          {data.rows.map((x) => (
+            <tr key={x.entryId} className="keep">
+              <td className={`${cell} whitespace-nowrap`}>{fdate(x.date)}</td>
+              <td className={`${cell} break-words`}><span className={x.cancelled ? 'line-through' : undefined}>{x.patientName}</span>{x.cancelled && <div className="text-[8.5pt] font-bold">Cancelled: {x.cancelReason}</div>}</td>
+              <td className={cell}>{x.method}</td>
+              <td className={`${cell} break-words`}>{x.doctor || 'Front desk / admin'}</td>
+              <td className={`${cell} num text-right ${x.cancelled ? 'line-through' : ''}`}>{rs(x.amountPaise)}</td>
+            </tr>
+          ))}
+          {data.rows.length > 0 && <tr className="keep font-bold"><td className={cell} colSpan={4}>Total ({data.count} {data.count === 1 ? 'payment' : 'payments'}){methods ? ` · ${methods}` : ''}</td><td className={`${cell} num text-right`}>{rs(data.totalPaise)}</td></tr>}
+        </tbody>
+      </table>
+      {!data.rows.length && <p className="mt-3 text-center">No payments recorded in this month.</p>}
     </article>
   );
 }

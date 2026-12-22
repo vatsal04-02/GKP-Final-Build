@@ -119,7 +119,13 @@ function clinicRecords(nowMs: number, staff: string[]): Record<string, GristReco
   const mark = (key: string, name: string, off: number, st: string) => staffAtt.push({ id: ++sid, fields: { Staff_Key: key, Staff_Name: name, Att_Date: day(off), Status: st, Notes: '', Recorded_By: key, Created_At: day(off) + 33000, Updated_At: day(off) + 33000 } });
   for (const off of [-4, -3, -2, -1]) { mark('admin@flowhq.demo', 'Alex (admin)', off, 'Present'); mark('staff@flowhq.demo', 'Sam', off, off === -3 ? 'Leave' : off === -2 ? 'Half day' : 'Present'); mark('staff:000001', 'Priya (receptionist)', off, off === -1 ? 'Absent' : 'Present'); }
   const staffMembers: GristRecord[] = [{ id: 1, fields: { Staff_Key: 'staff:000001', Name: 'Priya (receptionist)', Active: true, Created_At: day(-30) + 33000, Created_By: 'admin@flowhq.demo' } }];
-  return { Patients: patients, Visits: visits, Prescriptions: prescriptions, Rx_Images: [], Invoices: invoices, Invoice_Lines: lines, Payments: payments, Audit_Log: [], Expenses: [], Document_Consent: [], Document_Links: [], Staff_Attendance: staffAtt, Staff_Members: staffMembers,
+  // daily payments (taken without an invoice): a few patients paying Rs 500 per session over the last days
+  const daily: GristRecord[] = []; let did = 0;
+  for (const [pi, offs] of [[1, [-3, -2, -1, 0]], [3, [-4, -2, 0]], [8, [-1, 0]]] as Array<[number, number[]]>) for (const off of offs) {
+    ++did; daily.push({ id: did, fields: { Entry_ID: `DP-${String(did).padStart(6, '0')}`, Paid_On: day(off), Patient_ID: id(pi), Patient_Name: P[pi]![0], Amount_Paise: 50000, Method: did % 3 ? 'Cash' : 'UPI', Doctor: staff[0], Notes: '',
+      Idem_Key: `demo-dp-${did}`, Cancelled: false, Cancel_Reason: '', Cancelled_By: '', Created_At: Math.min(t, day(off) + 43000), Created_By: 'admin@flowhq.demo' } });
+  }
+  return { Patients: patients, Visits: visits, Prescriptions: prescriptions, Rx_Images: [], Invoices: invoices, Invoice_Lines: lines, Payments: payments, Audit_Log: [], Expenses: [], Daily_Payments: daily, Document_Consent: [], Document_Links: [], Staff_Attendance: staffAtt, Staff_Members: staffMembers,
     Staff_Settings: [{ id: 1, fields: { Key: 'edit_password_hash', Value: hashPassword('demo1234'), Updated_At: t, Updated_By: 'admin@flowhq.demo' } }] };   // demo only: the edit password is demo1234
 }
 

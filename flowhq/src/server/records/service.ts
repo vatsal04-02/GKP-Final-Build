@@ -3,13 +3,13 @@
 // invoices are final (void + re-issue), duplicate-submission keys, every write audited. Nothing here sends anything to a patient.
 import { computeTotals, MAX_PAISE, paymentStatus } from '../../core/money';
 import type { DoctorSummary } from '../../core/clinical';
-import { MAX_SIGNATURE_BYTES, type Expense, type ExpenseInput, type ExpenseMonth, OTHER_COLLECTOR, type Collections, type CollectionRow, daysInclusive, MAX_SESSION_DAYS, PAYMENT_METHODS, PATIENT_STATUSES, SEXES, STAFF_STATUSES, VISIT_STATUSES, type ClinicProfile, type Invoice, type InvoiceInput, type Patient, type PatientList, type PatientProfile, type PatientRow, type Payment, type Prescription, type PrescriptionInput, type RxImage, type StaffMark, type StaffMarkInput, type StaffMember, type StaffMonth, type StaffStatus, type StaffWeek, type Visit, type VisitWeek, type VisitStatus } from '../../core/clinical';
+import { type DailyPayment, type DailyPaymentInput, type DailyPaymentList, type PaymentMethod, MAX_SIGNATURE_BYTES, type Expense, type ExpenseInput, type ExpenseMonth, OTHER_COLLECTOR, type Collections, type CollectionRow, daysInclusive, MAX_SESSION_DAYS, PAYMENT_METHODS, PATIENT_STATUSES, SEXES, STAFF_STATUSES, VISIT_STATUSES, type ClinicProfile, type Invoice, type InvoiceInput, type Patient, type PatientList, type PatientProfile, type PatientRow, type Payment, type Prescription, type PrescriptionInput, type RxImage, type StaffMark, type StaffMarkInput, type StaffMember, type StaffMonth, type StaffStatus, type StaffWeek, type Visit, type VisitWeek, type VisitStatus } from '../../core/clinical';
 import { BackendError, type GristClient, type GristRecord } from '../grist';
 import { dayKey } from '../time';
 import { normalizePhone } from '../adapters/autopilot/shared';
 import { addDays, bad, dateIn, dateOut, mondayOf, Mutex, maxSeq, pad, validDate } from './ids';
 import { hashPassword, verifyPassword } from '../auth';
-import { EXPENSES, RT, STAFF_ATT, STAFF_MEMBERS, STAFF_SETTINGS } from './schema';
+import { DAILY_PAYMENTS, EXPENSES, RT, STAFF_ATT, STAFF_MEMBERS, STAFF_SETTINGS } from './schema';
 
 const LOCK_KEY = 'edit_password_hash';
 const MAX_WRONG = 5; const WRONG_WINDOW_MS = 10 * 60000;   // 5 wrong edit passwords per person, then 10 minutes of waiting
@@ -733,5 +733,87 @@ export class RecordsService {
   async expenseSignature(expenseId: string): Promise<Uint8Array | null> {
     const x = (await this.allExpenses()).find((e) => e.expenseId === expenseId);
     return x && x.fileId !== null ? (await this.grist.downloadAttachment(this.docId, x.fileId)).bytes : null;
+  }
+
+  // ------------------------------------------------------------------ daily payments (optional table Daily_Payments)
+  // Money taken from a patient day by day without an invoice. Kept apart from Invoices / Payments: never part of the invoice totals,
+  // Monthly collections or the register's dues, so an invoice made later does not count it twice. Only added to; a wrong line is cancelled.
+  // A doctor's login records under its own name and sees only its own lines (scope.only), like the invoice money.
+  private toDaily(r: GristRecord): Omit<DailyPayment, 'canCancel'> & { rowId: number; idemKey: string; createdDay: string } {
+    const f = r.fields; const at = n(f.Created_At);
+    return { rowId: r.id, idemKey: s(f.Idem_Key), createdDay: at ? dayKey(at * 1000, this.o.tz) : '', entryId: s(f.Entry_ID), date: dateOut(f.Paid_On) || '', patientId: s(f.Patient_ID), patientName: s(f.Patient_Name),
+      amountPaise: n(f.Amount_Paise), method: ((PAYMENT_METHODS as readonly string[]).includes(s(f.Method)) ? s(f.Method) : 'Other') as PaymentMethod, doctor: s(f.Doctor), notes: s(f.Notes),
+      cancelled: f.Cancelled === true, cancelReason: s(f.Cancel_Reason), cancelledBy: s(f.Cancelled_By), cancelledAt: stamp(f.Cancelled_At), createdBy: s(f.Created_By), createdAt: stamp(f.Created_At) };
+  }
+  // an admin may cancel any line; whoever entered a line may cancel it on the day they entered it (a slip of the finger), never later
+  private mayCancelDaily(x: { cancelled: boolean; createdBy: string; createdDay: string }, a: Actor) { return !x.cancelled && (a.role === 'admin' || (same(x.createdBy, a.email) && x.createdDay === this.today())); }
+  private publicDaily(x: ReturnType<RecordsService['toDaily']>, a: Actor, name?: string): DailyPayment {
+    const { rowId: _r, idemKey: _k, createdDay: _d, ...d } = x; void _r; void _k; void _d;
+    return { ...d, patientName: name || d.patientName, canCancel: this.mayCancelDaily(x, a) };
+  }
+  private async allDaily() { return (await this.rows(DAILY_PAYMENTS)).filter((r) => s(r.fields.Entry_ID)).map((r) => this.toDaily(r)); }
+
+  /** One calendar month (YYYY-MM, default this month), or with patientId every line of that patient. Oldest first. */
+  async dailyPayments(q: { month?: string; patientId?: string }, a: Actor, scope?: Scope): Promise<DailyPaymentList> {
+    const patientId = (q.patientId || '').trim();
+    const month = patientId ? null : /^\d{4}-(0[1-9]|1[0-2])$/.test(q.month || '') ? q.month! : this.today().slice(0, 7);
+    const [all, names] = await Promise.all([this.allDaily(), this.names()]);
+    const rows = all.filter((x) => (patientId ? x.patientId === patientId : x.date.startsWith(`${month}-`)) && (!scope?.only || same(x.doctor, scope.only)))
+      .sort((x, y) => (x.date === y.date ? (x.entryId < y.entryId ? -1 : 1) : x.date < y.date ? -1 : 1));
+    const live = rows.filter((x) => !x.cancelled);
+    const byMethod: DailyPaymentList['byMethod'] = {};
+    for (const x of live) byMethod[x.method] = (byMethod[x.method] || 0) + x.amountPaise;
+    const label = (d: string) => this.o.clinic().clinicians.find((c) => same(c.name, d))?.name || d.trim() || OTHER_COLLECTOR;
+    const doctors: DailyPaymentList['doctors'] = [];
+    if (!scope?.only) {   // every doctor in the clinic details (even at zero), then anyone else who took money
+      for (const nm of [...this.o.clinic().clinicians.map((c) => c.name).filter(Boolean), ...live.map((x) => label(x.doctor))]) {
+        if (doctors.some((d) => same(d.name, nm))) continue;
+        const mine = live.filter((x) => same(label(x.doctor), nm));
+        doctors.push({ name: nm, count: mine.length, amountPaise: mine.reduce((t, x) => t + x.amountPaise, 0) });
+      }
+    }
+    return { month, patientId: patientId || null, today: this.today(), totalPaise: live.reduce((t, x) => t + x.amountPaise, 0), count: live.length, byMethod, doctors,
+      rows: rows.map((x) => this.publicDaily(x, a, names.get(x.patientId))) };
+  }
+
+  addDailyPayment(i: DailyPaymentInput, a: Actor): Promise<{ payment: DailyPayment; duplicate: boolean }> {
+    return this.lock.run(async () => {
+      const notes = i.notes.replace(/\s+/g, ' ').trim();
+      const doctor = a.clinician || (i.doctor || '').trim();   // a doctor's login always records under its own name
+      if (i.idemKey.length < 8) throw bad('invalid', 'Missing duplicate-submission key');
+      if (!validDate(i.date) || i.date < '2000-01-01') throw bad('invalid_date', 'Enter a valid date');
+      if (i.date > this.today()) throw bad('future_date', 'The payment date cannot be in the future');
+      if (!Number.isInteger(i.amountPaise) || i.amountPaise <= 0 || i.amountPaise > MAX_PAISE) throw bad('invalid_amount', 'Enter an amount greater than zero');
+      if (!(PAYMENT_METHODS as readonly string[]).includes(i.method)) throw bad('invalid_method', 'Choose how the patient paid');
+      if (notes.length > 300) throw bad('invalid', 'Keep the note within 300 characters');
+      const [all, patients] = await Promise.all([this.allDaily(), this.rows(RT.patients)]);
+      const again = all.find((x) => x.idemKey === i.idemKey);
+      if (again) {   // the same form sent again (double tap, or a retry after a weak signal): never a second line
+        if (again.date !== i.date || again.patientId !== i.patientId || again.amountPaise !== i.amountPaise || again.method !== i.method) throw bad('already_saved', 'This payment was already saved. Close the form and check the list.', 409);
+        return { payment: this.publicDaily(again, a), duplicate: true };
+      }
+      const patient = patients.find((r) => s(r.fields.Patient_ID) === i.patientId && i.patientId);
+      if (!patient) throw bad('unknown_patient', 'Choose a registered patient');
+      const entryId = `DP-${pad(maxSeq(all.map((x) => x.entryId), 'DP-') + 1)}`;
+      const fields = { Entry_ID: entryId, Paid_On: dateIn(i.date), Patient_ID: i.patientId, Patient_Name: s(patient.fields.Name), Amount_Paise: i.amountPaise, Method: i.method, Doctor: doctor, Notes: notes, Idem_Key: i.idemKey,
+        Cancelled: false, Cancel_Reason: '', Cancelled_By: '', Created_At: this.ts(), Created_By: a.email };
+      await this.add(DAILY_PAYMENTS, [fields]);
+      await this.audit(a, 'dailypay.add', entryId, `${i.patientId} ${i.date} ${i.amountPaise}p ${i.method}`);
+      return { payment: this.publicDaily(this.toDaily({ id: 0, fields }), a), duplicate: false };
+    });
+  }
+
+  cancelDailyPayment(entryId: string, reason: string, a: Actor, scope?: Scope): Promise<DailyPayment> {
+    return this.lock.run(async () => {
+      const x = (await this.allDaily()).find((e) => e.entryId === entryId && (!scope?.only || same(e.doctor, scope.only)));
+      if (!x) throw bad('not_found', 'Payment not found', 404);
+      if (x.cancelled) throw bad('already_cancelled', 'This payment is already cancelled', 409);
+      if (!this.mayCancelDaily(x, a)) throw bad('forbidden', 'Only an admin can cancel this payment (you can cancel your own only on the day you entered it)', 403);
+      if (reason.trim().length < 3) throw bad('reason_required', 'Give a reason');
+      const fields = { Cancelled: true, Cancel_Reason: reason.trim().slice(0, 300), Cancelled_By: a.email, Cancelled_At: this.ts() };
+      await this.patch(DAILY_PAYMENTS, x.rowId, fields);
+      await this.audit(a, 'dailypay.cancel', entryId, `${x.patientId} ${x.date} ${x.amountPaise}p`);
+      return this.publicDaily({ ...x, ...{ cancelled: true, cancelReason: fields.Cancel_Reason, cancelledBy: a.email, cancelledAt: stamp(fields.Cancelled_At) } }, a);
+    });
   }
 }
