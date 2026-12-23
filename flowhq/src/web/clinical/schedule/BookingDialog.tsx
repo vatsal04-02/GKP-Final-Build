@@ -68,7 +68,7 @@ export function BookingDialog({ open, onClose, initial }: { open: boolean; onClo
           ) : null}
           <div className="grid gap-3 sm:grid-cols-2">
             <Field label="Name" required><Input value={name} onChange={(e) => setName(e.target.value)} maxLength={120} disabled={mode === 'register'} /></Field>
-            <Field label="Mobile number" required hint="10-digit Indian mobile, used for reminders"><Input value={phone} onChange={(e) => setPhone(e.target.value)} inputMode="tel" autoComplete="tel" maxLength={30} disabled={mode === 'register' && !!prof.data?.patient.phone} /></Field>
+            <Field label="Mobile number" required hint="Indian mobile, or + and the country code for a number abroad. Used for reminders"><Input value={phone} onChange={(e) => setPhone(e.target.value)} inputMode="tel" autoComplete="tel" maxLength={30} disabled={mode === 'register' && !!prof.data?.patient.phone} /></Field>
           </div>
           <SlotPicker date={date} onDate={setDate} value={slot} onChange={setSlot} />
           <Field label="Reason for visit"><Textarea value={reason} onChange={(e) => setReason(e.target.value)} rows={2} maxLength={300} /></Field>

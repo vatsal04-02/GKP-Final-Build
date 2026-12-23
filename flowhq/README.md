@@ -93,7 +93,7 @@ One Node process (Hono) serves `/api` and the built web app. All responses are J
 | `GET /api/w/:ws/automations`, `PATCH …/:key` | member / admin | switch only where the backend has one |
 | `GET /api/w/:ws/tasks`, `activity`, `reports`, `analytics?week=`, `ai` | member | |
 | `GET/POST /api/w/:ws/knowledge`, `PATCH …/:id` | member / admin | |
-| `GET/PATCH /api/w/:ws/settings` | member / admin | validated (phones `+91…`, https links, HH:MM, on/off) |
+| `GET/PATCH /api/w/:ws/settings` | member / admin | validated (phones in international form `+<country><number>`, India by default; https links, HH:MM, on/off) |
 
 **Security:**
 - CSRF header `x-flowhq-csrf: 1` on every state change.

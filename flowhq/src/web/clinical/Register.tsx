@@ -252,7 +252,7 @@ export function PatientForm({ open, onClose, onSaved, patient }: { open: boolean
         <h2 className="mb-4 text-lg font-semibold">{patient ? `Edit ${patient.name}` : 'Add patient'}</h2>
         <div className="grid gap-3 sm:grid-cols-2">
           <Field label="Patient name" required error={err?.field === 'name' ? err.text : undefined} className="sm:col-span-2"><Input value={f.name} onChange={(e) => set('name', e.target.value)} autoFocus maxLength={120} autoComplete="off" autoCapitalize="words" enterKeyHint="next" /></Field>
-          <Field label="Mobile number" error={err?.field === 'phone' ? err.text : undefined} hint="10-digit Indian mobile"><Input value={f.phone} onChange={(e) => set('phone', e.target.value)} inputMode="tel" autoComplete="tel" maxLength={30} /></Field>
+          <Field label="Mobile number" error={err?.field === 'phone' ? err.text : undefined} hint="Indian mobile, or + and the country code for a number abroad"><Input value={f.phone} onChange={(e) => set('phone', e.target.value)} inputMode="tel" autoComplete="tel" maxLength={30} /></Field>
           <div className="grid grid-cols-2 gap-3"><Field label="Age"><Input value={f.age} onChange={(e) => set('age', e.target.value)} maxLength={20} inputMode="numeric" /></Field>
             <Field label="Sex"><Select value={f.sex} onChange={(e) => set('sex', e.target.value as Patient['sex'])}><option value="">—</option>{SEXES.map((s) => <option key={s}>{s}</option>)}</Select></Field></div>
           {waOn.data && (

@@ -243,7 +243,7 @@ export class BookingService {
       const slot = parseSlotId(i.slotId); if (!slot) throw bad('invalid_slot_id', 'slot_id must be one returned by the availability endpoint', 400);
       const name = t(i.patientName).replace(/[\u0000-\u001f]/g, ' ').replace(/\s+/g, ' ');
       if (name.length < 1 || name.length > 120) throw bad('invalid_patient', 'Patient name is required (up to 120 characters)', 400);
-      const normalised = normalizePhone(String(i.patientPhone || '')); if (!normalised.valid || !normalised.phone) throw bad('invalid_phone', 'Enter a valid Indian mobile number (10 digits starting 6-9)', 400);
+      const normalised = normalizePhone(String(i.patientPhone || '')); if (!normalised.valid || !normalised.phone) throw bad('invalid_phone', 'Enter a valid mobile number. For another country, start with + and the country code (e.g. +44 7700 900123)', 400);
       const ph = { phone: normalised.phone };   // a plain string from here on
       const reason = t(i.reason).slice(0, 300); const service = (t(i.service) || 'Physiotherapy').slice(0, 120);
       const channel = this.channelOf(a);

@@ -57,6 +57,15 @@ describe('a payment taken on an invoice lands in the money book', () => {
   });
 });
 
+describe('patients from abroad', () => {
+  it('registers a foreign number in international form, and an Indian number written locally as before', async () => {
+    const x = setup();
+    expect((await x.svc.createPatient({ name: 'Emma Clarke', phone: '+44 7700 900123' }, ADMIN)).phone).toBe('+447700900123');
+    expect((await x.svc.createPatient({ name: 'Ravi Kumar', phone: '98765 43210' }, ADMIN)).phone).toBe('+919876543210');
+    expect(await code(x.svc.createPatient({ name: 'Bad Number', phone: '+44 12' }, ADMIN))).toBe('invalid_phone');
+  });
+});
+
 describe('every money figure is read from the book', () => {
   it('collections, the register, the patient and the dashboard all count money entered in Daily payments; dues = billed minus paid', async () => {
     const x = setup(); const [p1, p2] = await twoPatients(x.svc);

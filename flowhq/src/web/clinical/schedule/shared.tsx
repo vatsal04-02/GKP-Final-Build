@@ -51,7 +51,7 @@ export function problem(e: unknown): string {
     if (e.code === 'write_unverified') return 'The change could not be confirmed as saved. Check the appointment before telling the patient.';
     if (e.code === 'booking_unavailable') return 'Booking data cannot be reached right now. Try again in a moment.';
     if (e.code === 'audit_unavailable') return 'Bookings are paused because the change log cannot be saved right now. Nothing was changed. Please tell an admin: the Schedule page shows what is wrong.';
-    if (e.code === 'invalid_phone') return 'Enter a valid Indian mobile number (10 digits starting 6-9).';
+    if (e.code === 'invalid_phone') return 'Enter a valid mobile number. For another country, start with + and the country code (e.g. +44 7700 900123).';
     return e.message;
   }
   return e instanceof Error ? e.message : 'Something went wrong';

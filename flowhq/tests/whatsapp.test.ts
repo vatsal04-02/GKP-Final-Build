@@ -6,6 +6,12 @@ describe('waNumber', () => {
   it('turns every common Indian format into digits with the country code', () => {
     for (const p of ['+919876543210', '+91 98765 43210', '98765 43210', '9876543210', '09876543210', '91-98765-43210']) expect(waNumber(p)).toBe('919876543210');
   });
+  it('uses a number written with + or 00 as it is, whatever the country', () => {
+    expect(waNumber('+44 7700 900123')).toBe('447700900123');
+    expect(waNumber('0044 7700 900123')).toBe('447700900123');
+    expect(waNumber('+6512345678')).toBe('6512345678');   // 10 digits, but a Singapore number: never given a 91
+    expect(waNumber('+1 (415) 555-0132')).toBe('14155550132');
+  });
   it('refuses numbers that cannot be right', () => {
     for (const p of ['', '12345', 'abc', '+91 98765']) expect(waNumber(p)).toBeNull();
   });

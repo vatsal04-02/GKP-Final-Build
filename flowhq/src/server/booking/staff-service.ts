@@ -368,7 +368,7 @@ export class StaffBooking extends BookingService {
   /** The current answer for one phone, whether automated reminders would go out, and the full history (newest first). */
   async consentState(phoneRaw: string, a: BookingActor) {
     this.guard(a, 'view');
-    const ph = normalizePhone(phoneRaw); if (!ph.valid || !ph.phone) throw bad('invalid_phone', 'Enter a valid Indian mobile number', 400);
+    const ph = normalizePhone(phoneRaw); if (!ph.valid || !ph.phone) throw bad('invalid_phone', 'Enter a valid mobile number. For another country, start with + and the country code (e.g. +44 7700 900123)', 400);
     const [state, log] = await Promise.all([this.rows(BT.consent).catch(() => [] as GristRecord[]), this.rows(BT.consentLog).catch(() => [] as GristRecord[])]);
     const cur = state.find((r) => t(r.fields.Phone) === ph.phone); const eff = effectiveConsent(cur ? { value: t(cur.fields.Reminder_Consent) } : null, await this.optedOutPhone(ph.phone));
     const history = log.filter((r) => t(r.fields.Phone) === ph.phone).sort((x, y) => (y.fields.At as number) - (x.fields.At as number) || y.id - x.id)
@@ -389,7 +389,7 @@ export class StaffBooking extends BookingService {
     return this.attempt('consent', a, 'consent', { kind }, async (op) => {
       const value: ConsentValue = kind === 'revoked' ? 'No' : i.value;
       this.guard(a, kind === 'recorded' ? (value === 'Yes' ? 'consent:record_yes' : 'consent:record_no') : 'consent:correct');
-      const ph = normalizePhone(String(i.phone || '')); if (!ph.valid || !ph.phone) throw bad('invalid_phone', 'Enter a valid Indian mobile number (10 digits starting 6-9)', 400);
+      const ph = normalizePhone(String(i.phone || '')); if (!ph.valid || !ph.phone) throw bad('invalid_phone', 'Enter a valid mobile number. For another country, start with + and the country code (e.g. +44 7700 900123)', 400);
       const phone = ph.phone;
       return this.lock.run(async () => {
         let cfg: GristRecord[]; let state: GristRecord[]; let log: GristRecord[];

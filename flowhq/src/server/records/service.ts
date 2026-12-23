@@ -128,7 +128,7 @@ export class RecordsService {
     if (i.name !== undefined) { const nm = i.name.trim(); if (!nm) throw bad('invalid', 'Patient name is required'); f.Name = nm; }
     if (i.phone !== undefined) {
       if (i.phone.trim() === '') f.Phone = '';
-      else { const p = normalizePhone(i.phone); if (!p.valid || !p.phone) throw bad('invalid_phone', 'Enter a valid Indian mobile number (10 digits starting 6-9)'); f.Phone = p.phone; }
+      else { const p = normalizePhone(i.phone); if (!p.valid || !p.phone) throw bad('invalid_phone', 'Enter a valid mobile number. For another country, start with + and the country code (e.g. +44 7700 900123)'); f.Phone = p.phone; }
     }
     for (const [k, col] of [['address', 'Address'], ['age', 'Age'], ['referredBy', 'Referred_By'], ['occupation', 'Occupation'], ['mainComplaint', 'Main_Complaint'], ['notes', 'Notes'], ['sourceLeadId', 'Source_Lead_ID']] as const) if (i[k] !== undefined) f[col] = i[k]!.trim();
     if (i.sex !== undefined) f.Sex = i.sex;
