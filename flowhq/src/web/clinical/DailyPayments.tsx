@@ -106,7 +106,7 @@ export default function DailyPayments() {
               <Total paise={d.totalPaise} label={`Collected in ${monthName(month)} · ${d.count} payment${d.count === 1 ? '' : 's'}`} sub={methodLine(d.byMethod)} />
               {!isDoctor && d.doctors.filter((x) => x.count).length > 1 && (
                 <Card className="overflow-hidden"><ul className="divide-y divide-line/60" aria-label="Collected per doctor">{d.doctors.filter((x) => x.count).map((x) => (
-                  <li key={x.name} className="flex items-center justify-between gap-3 px-4 py-2.5"><span className="min-w-0 truncate">{x.name} <span className="text-[12.5px] text-muted">· {x.count}</span></span><span className="num shrink-0 font-semibold">{rs(x.amountPaise)}</span></li>))}</ul></Card>
+                  <li key={x.name} className="flex items-center justify-between gap-3 px-4 py-2.5"><span className="min-w-0 truncate">{x.name} <span className="text-[13px] text-muted">· {x.count}</span></span><span className="num shrink-0 font-semibold">{rs(x.amountPaise)}</span></li>))}</ul></Card>
               )}
               <div className="grid grid-cols-2 gap-2 md:flex md:justify-end">
                 <Link to={`/w/${ws.id}/print/daily-payments/${month}?auto=1`} className="block"><Button variant="secondary" className="max-md:h-11 max-md:w-full" icon={<Printer className="h-4 w-4" />}>Print</Button></Link>
@@ -175,7 +175,7 @@ function Total({ paise, label, sub }: { paise: number; label: string; sub: strin
     <Card className="px-4 py-3.5">
       <div className="num-display text-[30px] leading-none">{rs(paise)}</div>
       <div className="label mt-1.5">{label}</div>
-      {sub && <div className="mt-1 text-[12.5px] text-muted">{sub}</div>}
+      {sub && <div className="mt-1 text-[13px] text-muted">{sub}</div>}
     </Card>
   );
 }
@@ -188,7 +188,7 @@ function Rows({ rows, onOpen, showDate, hidePatient }: { rows: DailyPayment[]; o
           <button type="button" onClick={() => onOpen(r.entryId)} className="row-tap flex w-full items-center gap-3 px-4 py-3 text-left" aria-label={`${hidePatient ? fdate(r.date) : r.patientName}, ${rs(r.amountPaise)}, ${r.method}${r.cancelled ? ', cancelled' : ''}`}>
             <span className="min-w-0 flex-1">
               <span className={cn('block truncate text-[15px] font-medium', r.cancelled && 'text-muted line-through')}>{hidePatient ? dayName(r.date) : r.patientName}</span>
-              <span className="block truncate text-[12.5px] text-muted">{[showDate && !hidePatient ? fdate(r.date) : '', r.method, r.doctor || NO_DOCTOR, r.notes].filter(Boolean).join(' · ')}{r.cancelled && <span className="font-semibold text-bad"> · Cancelled</span>}</span>
+              <span className="block truncate text-[13px] text-muted">{[showDate && !hidePatient ? fdate(r.date) : '', r.method, r.doctor || NO_DOCTOR, r.notes].filter(Boolean).join(' · ')}{r.cancelled && <span className="font-semibold text-bad"> · Cancelled</span>}</span>
             </span>
             <span className={cn('num shrink-0 text-[15px] font-semibold', r.cancelled && 'text-muted line-through')}>{rs(r.amountPaise)}</span>
           </button>
@@ -252,11 +252,11 @@ function AddDialog({ today, initialDate, initialPatient, onClose, onSaved, onCha
           <Field label="Date" required><Input type="date" className={BIG} value={date} max={today} onChange={(e) => setDate(e.target.value)} /></Field>
         </div>
         <div>
-          <span className="mb-1 block text-[12.5px] font-medium text-fg-2">Paid by</span>
+          <span className="mb-1 block text-[13px] font-medium text-fg-2">Paid by</span>
           <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label="Paid by">
             {PAYMENT_METHODS.map((m) => (
               <button key={m} type="button" role="radio" aria-checked={method === m} onClick={() => setMethod(m)}
-                className={cn('press h-10 rounded-full border px-3.5 text-[13.5px] font-medium transition-colors', method === m ? 'border-blue bg-blue text-white' : 'border-line bg-surface text-fg-2 hover:border-line-2')}>{m}</button>
+                className={cn('press h-10 rounded-full border px-3.5 text-[14px] font-medium transition-colors', method === m ? 'border-blue bg-blue text-white' : 'border-line bg-surface text-fg-2 hover:border-line-2')}>{m}</button>
             ))}
           </div>
         </div>
@@ -294,18 +294,18 @@ function DetailDialog({ p: x, onClose, onCancelled, onPatient }: { p: DailyPayme
     <Modal open onClose={onClose} label={`Payment from ${x.patientName}`} className="w-[min(460px,96vw)]">
       <form className="space-y-3.5 p-5" onSubmit={(e) => { e.preventDefault(); setErr(''); if (reason.trim().length < 3) { setErr('Give a reason'); return; } cancel.mutate(); }}>
         <div>
-          <p className="text-[12.5px] text-muted">{dayName(x.date)} · {x.entryId}</p>
+          <p className="text-[13px] text-muted">{dayName(x.date)} · {x.entryId}</p>
           <h2 className={cn('break-words text-lg font-semibold', x.cancelled && 'line-through')}>{x.patientName} <span className="text-[13px] font-normal text-muted">{x.patientId}</span></h2>
           <p className={cn('num-display mt-1 text-[26px] leading-none', x.cancelled && 'text-muted line-through')}>{rs(x.amountPaise)}</p>
         </div>
-        <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-[13.5px]">
+        <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-[14px]">
           <dt className="text-muted">Paid by</dt><dd>{x.method}</dd>
           <dt className="text-muted">Doctor</dt><dd>{x.doctor || NO_DOCTOR}</dd>
           {x.notes && <><dt className="text-muted">Note</dt><dd className="break-words">{x.notes}</dd></>}
           <dt className="text-muted">Entered by</dt><dd className="break-words">{x.createdBy}{x.createdAt ? ` · ${when(x.createdAt)}` : ''}</dd>
         </dl>
         {x.cancelled && <p className="rounded-lg bg-bad/10 px-3 py-2 text-[13px] text-fg-2"><b className="text-bad">Cancelled</b> by {x.cancelledBy}{x.cancelledAt ? ` on ${when(x.cancelledAt)}` : ''}: {x.cancelReason}</p>}
-        {onPatient && <button type="button" onClick={onPatient} className="text-[13.5px] text-blue-soft underline">See all payments of {x.patientName}</button>}
+        {onPatient && <button type="button" onClick={onPatient} className="text-[14px] text-blue-soft underline">See all payments of {x.patientName}</button>}
         {asking && <Field label="Why is this payment being cancelled?" required hint="It stays on the list, struck through, and leaves the totals. This cannot be undone."><Textarea className="max-sm:text-[16px]" value={reason} onChange={(e) => setReason(e.target.value)} rows={2} maxLength={300} autoFocus /></Field>}
         {err && <p className="text-[13px] text-bad" role="alert">{err}</p>}
         <div className="modal-actions flex justify-end gap-2">

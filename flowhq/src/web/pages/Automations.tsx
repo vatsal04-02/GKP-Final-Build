@@ -89,12 +89,12 @@ function AutomationCard({ a }: { a: Automation }) {
         <span className={cn('flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border', a.status === 'off' ? 'border-line bg-surface-2 text-muted' : 'border-blue/30 bg-blue/10 text-blue-bright')}><Icon className="h-[18px] w-[18px]" /></span>
         <div className="min-w-0 flex-1">
           <div className="flex items-center justify-between gap-2">
-            <h3 className="truncate text-[14.5px] font-semibold">{name}</h3>
+            <h3 className="truncate text-[15px] font-semibold">{name}</h3>
             {ctl?.kind === 'toggle' && !ctl.label && <Switch checked={ctl.value === 'on'} onChange={(v) => set.mutate(v ? 'on' : 'off')} disabled={!isAdmin || set.isPending} label={`${name}: ${ctl.value === 'on' ? 'on' : 'off'}`} />}
           </div>
           <div className="mt-1 flex flex-wrap items-center gap-2">
             <Badge tone={st.tone} icon={<StatusDot tone={st.tone} pulse={st.pulse} className="h-1.5 w-1.5" />}>{st.label}</Badge>
-            <span className="inline-flex items-center gap-1 text-[11.5px] text-muted">{a.trigger.kind === 'schedule' ? <Clock className="h-3 w-3" /> : <Zap className="h-3 w-3" />}{tt(a.trigger.label)}</span>
+            <span className="inline-flex items-center gap-1 text-[12px] text-muted">{a.trigger.kind === 'schedule' ? <Clock className="h-3 w-3" /> : <Zap className="h-3 w-3" />}{tt(a.trigger.label)}</span>
           </div>
         </div>
       </div>
@@ -104,12 +104,12 @@ function AutomationCard({ a }: { a: Automation }) {
         <div className="mt-3 flex flex-wrap items-center gap-2">
           {ctl.label && <span className="text-[12px] text-fg-2">{tt(ctl.label)}</span>}
           <Segmented size="sm" value={ctl.value} onChange={(v) => isAdmin && v !== ctl.value && set.mutate(v)} options={ctl.options.map((o) => ({ value: o.value, label: o.label }))} />
-          {!isAdmin && <span className="text-[11.5px] text-muted">Only an admin can change this</span>}
+          {!isAdmin && <span className="text-[12px] text-muted">Only an admin can change this</span>}
         </div>
       )}
       {ctl?.kind === 'toggle' && ctl.label && (
         <div className="mt-3 flex items-center justify-between gap-3 rounded-lg border border-line bg-bg-2 px-3 py-2">
-          <span className="text-[12.5px] text-fg-2">{tt(ctl.label)}</span>
+          <span className="text-[13px] text-fg-2">{tt(ctl.label)}</span>
           <Switch checked={ctl.value === 'on'} onChange={(v) => set.mutate(v ? 'on' : 'off')} disabled={!isAdmin || set.isPending} label={tt(ctl.label)} />
         </div>
       )}

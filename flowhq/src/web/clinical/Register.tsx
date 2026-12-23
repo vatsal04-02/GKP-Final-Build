@@ -8,7 +8,7 @@ import { api, ApiError, ws as wsPath } from '../lib/api';
 import { useWs } from '../lib/workspace';
 import { cn } from '../lib/cn';
 import { Page } from '../components/layout/Shell';
-import { Facts, AddButton, Avatar, Badge, Button, Card, Input, Segmented, Select, Textarea } from '../components/ui/primitives';
+import { Facts, AddButton, Avatar, Badge, Button, Card, FilterChip, Input, Segmented, Select, Textarea } from '../components/ui/primitives';
 import { Drawer, EmptyState, ErrorState, Modal, Sheet, SkeletonRows, useToast } from '../components/ui/feedback';
 import { initials } from '../lib/format';
 import { csvCell, Field, PaymentBadge, errText, fdate, rs, useDebounced, useToday } from './common';
@@ -78,7 +78,7 @@ export default function Register() {
   const filterSummary = [dq && `search “${dq}”`, status, followUp && 'follow-up due', owing && 'balance due', dated && `registered ${from ? fdate(from) : 'start'} – ${to ? fdate(to) : 'today'}`].filter(Boolean).join(' · ');
 
   const th = (label: string, k?: SortKey, cls = '') => (
-    <th className={cn('sticky top-0 z-[2] whitespace-nowrap border-b border-line-2 bg-[rgb(235_242_238)] px-3 py-2.5 text-left text-[12.5px] font-semibold text-fg-2', cls)} aria-sort={k && sort === k ? (dir === 'asc' ? 'ascending' : 'descending') : undefined}>
+    <th className={cn('sticky top-0 z-[2] whitespace-nowrap border-b border-line-2 bg-[rgb(235_242_238)] px-3 py-2.5 text-left text-[13px] font-semibold text-fg-2', cls)} aria-sort={k && sort === k ? (dir === 'asc' ? 'ascending' : 'descending') : undefined}>
       {k ? <button type="button" onClick={() => sortBy(k)} className={cn('inline-flex items-center gap-1 rounded transition-colors hover:text-fg', sort === k && 'text-fg')}>{label}{sort === k && (dir === 'asc' ? <ArrowUp className="h-3 w-3" /> : <ArrowDown className="h-3 w-3" />)}</button> : label}
     </th>
   );
@@ -97,22 +97,22 @@ export default function Register() {
         <div className="w-full max-w-sm max-md:max-w-none"><Input icon={<Search className="h-4 w-4" />} placeholder="Search name, phone or patient ID" value={q} onChange={(e) => { setQ(e.target.value); reset(); }} aria-label="Search patients" /></div>
         <div className="hscroll hscroll-bleed items-center md:contents">
         <Segmented value={status || 'all'} onChange={(v) => { setStatus(v === 'all' ? '' : v); reset(); }} options={[{ value: 'all', label: 'All' }, ...PATIENT_STATUSES.map((s) => ({ value: s as string, label: s }))]} />
-        <Button variant={followUp ? 'subtle' : 'secondary'} aria-pressed={followUp} onClick={() => { setFollowUp((v) => !v); reset(); }}>Follow-up due</Button>
-        <Button variant={owing ? 'subtle' : 'secondary'} aria-pressed={owing} onClick={() => { setOwing((v) => !v); reset(); }}>Balance due</Button>
-        <Button className="md:hidden" variant={dated ? 'subtle' : 'secondary'} aria-pressed={dated} icon={<CalendarDays className="h-4 w-4" />} onClick={() => setDateSheet(true)}>{dated ? 'Dates set' : 'Dates'}</Button>
-        <Button className="max-md:hidden" variant={weekOn ? 'subtle' : 'secondary'} aria-pressed={weekOn} onClick={() => setWeekOn((v) => !v)}>Weekly attendance</Button>
+        <FilterChip on={followUp} onClick={() => { setFollowUp((v) => !v); reset(); }}>Follow-up due</FilterChip>
+        <FilterChip on={owing} onClick={() => { setOwing((v) => !v); reset(); }}>Balance due</FilterChip>
+        <FilterChip className="md:hidden" on={dated} icon={<CalendarDays className="h-3.5 w-3.5" />} onClick={() => setDateSheet(true)}>{dated ? 'Dates set' : 'Dates'}</FilterChip>
+        <FilterChip className="max-md:hidden" on={weekOn} onClick={() => setWeekOn((v) => !v)}>Weekly attendance</FilterChip>
         </div>
         {weekOn && <div className="flex items-center gap-1 max-md:hidden"><Button size="sm" variant="ghost" onClick={() => setWeek(addDays(week, -7))} aria-label="Previous week"><ChevronLeft className="h-4 w-4" /></Button><span className="min-w-[132px] text-center text-[13px] text-fg-2">{fdate(week)} – {fdate(addDays(week, 6))}</span><Button size="sm" variant="ghost" onClick={() => setWeek(addDays(week, 7))} aria-label="Next week"><ChevronRight className="h-4 w-4" /></Button></div>}
       </div>
-      <div className="mb-3 hidden flex-wrap items-end gap-x-4 gap-y-2.5 rounded-xl border border-line bg-surface/70 px-3.5 py-3 md:flex print:hidden" role="group" aria-label="Filter by registration date">
+      <div className="mb-4 hidden flex-wrap items-end gap-x-4 gap-y-2.5 rounded-xl border border-line bg-surface px-4 py-3 shadow-card md:flex print:hidden" role="group" aria-label="Filter by registration date">
         <span className="flex items-center gap-2 self-center text-[13px] font-medium text-fg-2"><CalendarDays className="h-4 w-4 text-blue-bright" />Registered</span>
         <label className="block"><span className="mb-1 block text-[12px] text-muted">Month</span><Input type="month" value={monthValue} max={today.slice(0, 7)} onChange={(e) => setMonth(e.target.value)} className="w-[10.5rem]" aria-label="Filter by month" /></label>
         <label className="block"><span className="mb-1 block text-[12px] text-muted">From date</span><Input type="date" value={from} max={to || undefined} onChange={(e) => { setFrom(e.target.value); reset(); }} className="w-[10.5rem]" /></label>
         <label className="block"><span className="mb-1 block text-[12px] text-muted">To date</span><Input type="date" value={to} min={from || undefined} onChange={(e) => { setTo(e.target.value); reset(); }} className="w-[10.5rem]" /></label>
         <div className="flex flex-wrap items-center gap-1.5">
-          <Button size="sm" variant={monthValue === thisMonth(0).from.slice(0, 7) ? 'subtle' : 'secondary'} onClick={() => pickRange(thisMonth(0))}>This month</Button>
-          <Button size="sm" variant={monthValue === thisMonth(1).from.slice(0, 7) ? 'subtle' : 'secondary'} onClick={() => pickRange(thisMonth(1))}>Last month</Button>
-          <Button size="sm" variant="secondary" onClick={() => pickRange({ from: addDays(today, -29), to: today })}>Last 30 days</Button>
+          <FilterChip size="sm" on={monthValue === thisMonth(0).from.slice(0, 7)} onClick={() => pickRange(thisMonth(0))}>This month</FilterChip>
+          <FilterChip size="sm" on={monthValue === thisMonth(1).from.slice(0, 7)} onClick={() => pickRange(thisMonth(1))}>Last month</FilterChip>
+          <FilterChip size="sm" on={!monthValue && from === addDays(today, -29) && to === today} onClick={() => pickRange({ from: addDays(today, -29), to: today })}>Last 30 days</FilterChip>
           {dated && <Button size="sm" variant="ghost" icon={<X className="h-3.5 w-3.5" />} onClick={() => pickRange({ from: '', to: '' })}>Clear dates</Button>}
         </div>
       </div>
@@ -141,14 +141,14 @@ export default function Register() {
                 </li>
               );
             })}
-            <li className="bg-[rgb(235_242_238)] px-4 py-2.5 text-[12.5px] font-semibold">{list.data.total} patient{list.data.total === 1 ? '' : 's'} · Billed {rs(list.data.totals.billedPaise)} · Paid {rs(list.data.totals.paidPaise)} · Due {rs(list.data.totals.outstandingPaise)}</li>
+            <li className="bg-[rgb(235_242_238)] px-4 py-2.5 text-[13px] font-semibold">{list.data.total} patient{list.data.total === 1 ? '' : 's'} · Billed {rs(list.data.totals.billedPaise)} · Paid {rs(list.data.totals.paidPaise)} · Due {rs(list.data.totals.outstandingPaise)}</li>
           </ul>
           <div className="hidden max-h-[calc(100vh-20rem)] min-h-[320px] overflow-auto md:block">
             <table className={cn('w-full border-separate border-spacing-0 text-[13px]', weekOn ? 'min-w-[1500px]' : 'min-w-[1280px]')}>
               <thead><tr>
                 {th('S.No', 'serial', 'w-14')}{th('Patient ID', undefined, 'w-[104px]')}{th('Name', 'name', 'min-w-[170px]')}{th('Address & contact', undefined, 'min-w-[210px]')}{th('Referred by')}{th('Occupation')}{th('Disorder / complaint')}{th('Registered', 'registered')}
                 {th('Billed', 'billed', 'text-right')}{th('Paid', undefined, 'text-right')}{th('Balance', 'outstanding', 'text-right')}{th('Last visit', 'latestVisit')}{th('Follow-up', 'followUp')}{th('Status')}
-                {weekOn && days.map((d, i) => <th key={d} title={fdate(d)} className="sticky top-0 z-[2] w-9 border-b border-line-2 bg-[rgb(235_242_238)] px-1 py-2 text-center text-[11.5px] font-semibold text-fg-2">{DAY[i]}<div className="text-[11px] font-normal text-muted">{d.slice(8)}</div></th>)}
+                {weekOn && days.map((d, i) => <th key={d} title={fdate(d)} className="sticky top-0 z-[2] w-9 border-b border-line-2 bg-[rgb(235_242_238)] px-1 py-2 text-center text-[12px] font-semibold text-fg-2">{DAY[i]}<div className="text-[11px] font-normal text-muted">{d.slice(8)}</div></th>)}
               </tr></thead>
               <tbody>
                 {list.data.rows.map((p) => (
@@ -303,7 +303,7 @@ function Profile({ id }: { id: string }) {
         <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto"><Button size="sm" className="max-sm:order-3 max-sm:col-span-2" onClick={() => setEditing(true)}>Edit details</Button><Link to={`/w/${ws.id}/prescriptions/new?patient=${p.patientId}`} className="contents"><Button size="sm" variant="primary">New prescription</Button></Link><Link to={`/w/${ws.id}/invoices/new?patient=${p.patientId}`} className="contents"><Button size="sm" variant="primary">New invoice</Button></Link></div>
       </div>
       <div className="mt-4 grid grid-cols-3 gap-2.5">
-        {([['Billed', p.billedPaise, ''], ['Paid', p.paidPaise, ''], ['Balance due', p.outstandingPaise, p.outstandingPaise > 0 ? 'text-bad' : '']] as const).map(([k, v, c]) => <Card key={k} className="min-w-0 px-2.5 py-3 sm:px-3.5"><div className="text-[12.5px] text-muted">{k}</div><div className={cn('num mt-1 break-words text-[15.5px] font-semibold sm:text-lg', c)}>{rs(v)}</div></Card>)}
+        {([['Billed', p.billedPaise, ''], ['Paid', p.paidPaise, ''], ['Balance due', p.outstandingPaise, p.outstandingPaise > 0 ? 'text-bad' : '']] as const).map(([k, v, c]) => <Card key={k} className="min-w-0 px-2.5 py-3 sm:px-3.5"><div className="text-[13px] text-muted">{k}</div><div className={cn('num mt-1 break-words text-[15px] font-semibold sm:text-lg', c)}>{rs(v)}</div></Card>)}
       </div>
       <div className="mt-5"><Segmented fill value={tab} onChange={setTab} options={[{ value: 'overview', label: 'Details' }, { value: 'rx', label: <><span className="sm:hidden">Rx</span><span className="max-sm:hidden">Prescriptions</span></>, count: prescriptions.length }, { value: 'billing', label: <><span className="sm:hidden">Invoices</span><span className="max-sm:hidden">Invoices &amp; payments</span></>, count: invoices.length }, { value: 'visits', label: 'Attendance', count: visits.length }]} /></div>
       <div className="mt-4">
@@ -312,10 +312,10 @@ function Profile({ id }: { id: string }) {
           { title: 'Visits', items: [{ k: 'Next follow-up', v: fdate(p.followUpOn), order: 9 }, { k: 'Latest visit', v: fdate(p.latestVisit), order: 8 }, { k: 'Registered', v: fdate(p.registeredOn), order: 6 }] },
           { title: 'Personal', items: [{ k: 'Age / sex', v: [p.age, p.sex].filter(Boolean).join(' · '), order: 1 }, { k: 'Address', v: p.address, order: 3 }, { k: 'Occupation', v: p.occupation, order: 5 }, { k: 'Referred by', v: p.referredBy, order: 4 }] },
         ]} />}
-        {tab === 'rx' && (prescriptions.length ? <ul className="divide-y divide-line/70 rounded-xl border border-line">{prescriptions.map((r) => <li key={r.rxId}><Link to={`/w/${ws.id}/prescriptions/${r.rxId}`} className="flex items-center justify-between gap-3 px-3.5 py-2.5 hover:bg-surface-2"><span><span className="font-medium">{r.rxId}</span> · {fdate(r.rxDate)}<span className="block text-[12.5px] text-muted">{r.diagnosis || 'No diagnosis recorded'}</span></span><span className="text-[12px] text-muted">{r.images.length ? `${r.images.length} photo${r.images.length > 1 ? 's' : ''} · ` : ''}v{r.version}</span></Link></li>)}</ul> : <p className="text-sm text-fg-2">No prescriptions yet.</p>)}
+        {tab === 'rx' && (prescriptions.length ? <ul className="divide-y divide-line/70 rounded-xl border border-line">{prescriptions.map((r) => <li key={r.rxId}><Link to={`/w/${ws.id}/prescriptions/${r.rxId}`} className="flex items-center justify-between gap-3 px-3.5 py-2.5 hover:bg-surface-2"><span><span className="font-medium">{r.rxId}</span> · {fdate(r.rxDate)}<span className="block text-[13px] text-muted">{r.diagnosis || 'No diagnosis recorded'}</span></span><span className="text-[12px] text-muted">{r.images.length ? `${r.images.length} photo${r.images.length > 1 ? 's' : ''} · ` : ''}v{r.version}</span></Link></li>)}</ul> : <p className="text-sm text-fg-2">No prescriptions yet.</p>)}
         {tab === 'billing' && (invoices.length ? (
           <div className="space-y-4">
-            <ul className="divide-y divide-line/70 rounded-xl border border-line">{invoices.map((i) => <li key={i.invoiceNo}><Link to={`/w/${ws.id}/invoices/${i.invoiceNo}`} className="flex items-center justify-between gap-3 px-3.5 py-2.5 hover:bg-surface-2"><span><span className="font-medium">{i.invoiceNo}</span> · {fdate(i.date)}<span className="block text-[12.5px] text-muted">{i.lines.map((l) => l.description).join(', ')}</span></span><span className="flex items-center gap-2"><span className="num text-[13px]">{rs(i.totalPaise)}</span><PaymentBadge status={i.paymentStatus} /></span></Link></li>)}</ul>
+            <ul className="divide-y divide-line/70 rounded-xl border border-line">{invoices.map((i) => <li key={i.invoiceNo}><Link to={`/w/${ws.id}/invoices/${i.invoiceNo}`} className="flex items-center justify-between gap-3 px-3.5 py-2.5 hover:bg-surface-2"><span><span className="font-medium">{i.invoiceNo}</span> · {fdate(i.date)}<span className="block text-[13px] text-muted">{i.lines.map((l) => l.description).join(', ')}</span></span><span className="flex items-center gap-2"><span className="num text-[13px]">{rs(i.totalPaise)}</span><PaymentBadge status={i.paymentStatus} /></span></Link></li>)}</ul>
             <div><div className="label mb-1.5">Payment history</div>{payments.length ? <table className="w-full text-[13px]"><tbody>{payments.map((x) => <tr key={x.paymentId} className={cn('border-b border-line/60', x.voided && 'text-muted line-through')}><td className="py-1.5">{fdate(x.paidOn)}</td><td>{x.method}{x.reference ? ` · ${x.reference}` : ''}</td><td className="text-fg-2">{x.invoiceNo}</td><td className="num text-right">{rs(x.amountPaise)}</td></tr>)}</tbody></table> : <p className="text-sm text-fg-2">No payments recorded.</p>}</div>
           </div>) : <p className="text-sm text-fg-2">No invoices yet.</p>)}
         {tab === 'visits' && (

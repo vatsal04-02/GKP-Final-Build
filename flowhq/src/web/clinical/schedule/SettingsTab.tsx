@@ -57,15 +57,15 @@ export function AuditTab() {
   const h = q.data!.health;
   return (
     <div className="space-y-3">
-      <p className="rounded-lg border border-line bg-surface px-3 py-2 text-[12.5px] text-fg-2">Change log: {h.durable ? 'kept durably on disk' : 'NOT durable (test setup)'}, {h.waiting_to_flush + h.open_intents} waiting to be written, {h.failed_since_start} write problem{h.failed_since_start === 1 ? '' : 's'} since the server started{h.rejected_for_audit > 0 ? `, ${h.rejected_for_audit} change(s) refused because it could not be saved` : ''}.</p>
+      <p className="rounded-lg border border-line bg-surface px-3 py-2 text-[13px] text-fg-2">Change log: {h.durable ? 'kept durably on disk' : 'NOT durable (test setup)'}, {h.waiting_to_flush + h.open_intents} waiting to be written, {h.failed_since_start} write problem{h.failed_since_start === 1 ? '' : 's'} since the server started{h.rejected_for_audit > 0 ? `, ${h.rejected_for_audit} change(s) refused because it could not be saved` : ''}.</p>
       {h.level !== 'ok' && <div className="rounded-lg border border-warn/40 bg-warn/10 px-3 py-2 text-[13px] text-warn" role="alert">{h.reasons.join('; ')}{h.last_failure_at ? ` (last problem ${when(h.last_failure_at)})` : ''}. Bookings already saved are safe.</div>}
       <div className="max-w-xs"><Input placeholder="Search who, what or reference" value={text} onChange={(e) => setText(e.target.value)} aria-label="Search the history" /></div>
       <Card className="overflow-hidden"><div className="max-h-[calc(100vh-24rem)] overflow-auto"><table className="w-full min-w-[780px] border-separate border-spacing-0 text-[13px]">
-        <thead><tr>{['When', 'Who', 'What', 'Record', 'Result', 'Detail'].map((x) => <th key={x} className="sticky top-0 z-[2] whitespace-nowrap border-b border-line-2 bg-[rgb(235_242_238)] px-3 py-2.5 text-left text-[12.5px] font-semibold text-fg-2">{x}</th>)}</tr></thead>
+        <thead><tr>{['When', 'Who', 'What', 'Record', 'Result', 'Detail'].map((x) => <th key={x} className="sticky top-0 z-[2] whitespace-nowrap border-b border-line-2 bg-[rgb(235_242_238)] px-3 py-2.5 text-left text-[13px] font-semibold text-fg-2">{x}</th>)}</tr></thead>
         <tbody>{q.data!.rows.map((r, i) => (
           <tr key={i} className="even:bg-surface-2/60"><td className="whitespace-nowrap border-b border-line/60 px-3 py-2">{when(r.at)}</td><td className="border-b border-line/60 px-3 py-2">{r.source === 'API' ? 'WhatsApp assistant' : r.actor}<div className="text-[12px] text-muted">{r.source}</div></td>
             <td className="border-b border-line/60 px-3 py-2">{ACTION[r.action] || r.action}</td><td className="border-b border-line/60 px-3 py-2 font-mono text-[12px] text-fg-2">{r.record}</td>
-            <td className="border-b border-line/60 px-3 py-2"><Badge tone={r.outcome === 'ok' ? 'green' : 'red'}>{r.outcome === 'ok' ? r.reason : `refused: ${r.reason}`}</Badge></td><td className="max-w-[18rem] truncate border-b border-line/60 px-3 py-2 font-mono text-[11.5px] text-muted" title={r.detail}>{r.detail}</td></tr>))}</tbody>
+            <td className="border-b border-line/60 px-3 py-2"><Badge tone={r.outcome === 'ok' ? 'green' : 'red'}>{r.outcome === 'ok' ? r.reason : `refused: ${r.reason}`}</Badge></td><td className="max-w-[18rem] truncate border-b border-line/60 px-3 py-2 font-mono text-[12px] text-muted" title={r.detail}>{r.detail}</td></tr>))}</tbody>
       </table></div></Card>
       {!q.data!.rows.length && <p className="text-[13px] text-fg-2">Nothing recorded yet.</p>}
     </div>

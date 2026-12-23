@@ -62,7 +62,7 @@ export default function Dashboard() {
       {q.error ? <Card><ErrorState error={q.error} retry={() => q.refetch()} /></Card> : (
         <div className="space-y-6">
           {clinical && <DoctorOverview days={days} doc={doc} rangeControl={range} />}
-          {clinical && <h2 className="border-t border-line pt-6 text-[12.5px] font-semibold text-muted">Enquiries &amp; messages</h2>}
+          {clinical && <h2 className="border-t border-line pt-6 text-[13px] font-semibold text-muted">Enquiries &amp; messages</h2>}
           {clinical ? (
             <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-6 xl:grid-cols-[minmax(0,1fr)_24rem] [&>*]:min-w-0">
               {enquiryCard ? <EnquiryOverview d={d} days={days} /> : <div />}

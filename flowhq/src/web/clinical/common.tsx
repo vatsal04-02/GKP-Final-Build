@@ -27,7 +27,7 @@ export function Field({ label, children, hint, error, className, required }: { l
   const id = useId();
   return (
     <div className={className}>
-      <label htmlFor={id} className="mb-1 block text-[12.5px] font-medium text-fg-2">{label}{required && <span className="text-bad"> *</span>}</label>
+      <label htmlFor={id} className="mb-1 block text-[13px] font-medium text-fg-2">{label}{required && <span className="text-bad"> *</span>}</label>
       {isValidElement(children) ? cloneElement(children as ReactElement<{ id?: string }>, { id }) : children}
       {error ? <span className="mt-1 block text-[12px] text-bad" role="alert">{error}</span> : hint ? <span className="mt-1 block text-[12px] text-muted">{hint}</span> : null}
     </div>

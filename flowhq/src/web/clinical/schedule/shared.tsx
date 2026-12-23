@@ -35,7 +35,7 @@ export function SourceBadge({ source }: { source: string }) {
 }
 const STATUS_TONE: Record<Status, Tone> = { 'Pending confirmation': 'amber', Confirmed: 'blue', 'Checked in': 'green', Completed: 'green', Cancelled: 'neutral', 'No-show': 'red' };
 // Status reads as a coloured dot plus plain text: it is the most repeated mark on the page, so it stays light.
-export const StatusBadge = ({ status }: { status: Status }) => <span className="inline-flex items-center gap-1.5 whitespace-nowrap text-[12.5px] font-medium text-fg"><StatusDot tone={STATUS_TONE[status]} />{status}</span>;
+export const StatusBadge = ({ status }: { status: Status }) => <span className="inline-flex items-center gap-1.5 whitespace-nowrap text-[13px] font-medium text-fg"><StatusDot tone={STATUS_TONE[status]} />{status}</span>;
 
 const REASON: Record<string, string> = {
   slot_full: 'That time was just taken.', blocked: 'That time is blocked.', in_past: 'That time has already passed.', closed: 'The clinic is closed that day.', shift_disabled: 'That shift is switched off.',
@@ -64,7 +64,7 @@ export function Confirm({ open, title, body, confirmLabel, danger, busy, onConfi
     <Modal open={open} onClose={onClose} label={title} className="max-w-md">
       <div className="space-y-4 p-6">
         <h2 className="font-display text-lg font-semibold">{title}</h2>
-        <div className="text-[13.5px] leading-relaxed text-fg-2">{body}</div>
+        <div className="text-[14px] leading-relaxed text-fg-2">{body}</div>
         <div className="modal-actions flex justify-end gap-2"><Button variant="ghost" onClick={onClose} disabled={busy}>Cancel</Button><Button variant={danger ? 'danger' : 'primary'} loading={busy} onClick={onConfirm}>{confirmLabel}</Button></div>
       </div>
     </Modal>

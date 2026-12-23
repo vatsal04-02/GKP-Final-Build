@@ -37,8 +37,8 @@ export function DoctorsTab() {
           return (
             <Card key={doc.doctor_id} className="overflow-hidden">
               <header className="flex items-start justify-between gap-3 border-b border-line px-4 py-3">
-                <div><div className="flex items-center gap-2"><h3 className="text-[15px] font-semibold">{doc.name}</h3>{!doc.active && <Badge tone="neutral">Not taking bookings</Badge>}</div><div className="text-[12.5px] text-fg-2">{doc.qualification || 'Qualification not set'}{doc.default_shift ? ` · ${doc.default_shift} shift` : ''}</div></div>
-                {isAdmin && <div className="flex items-center gap-2 text-[12.5px] text-fg-2">Active<Switch checked={doc.active} label={`${doc.name} active`} onChange={(v) => (v ? setActive.mutate({ id: doc.doctor_id, active: true }) : setDeactivating(doc))} /></div>}
+                <div><div className="flex items-center gap-2"><h3 className="text-[15px] font-semibold">{doc.name}</h3>{!doc.active && <Badge tone="neutral">Not taking bookings</Badge>}</div><div className="text-[13px] text-fg-2">{doc.qualification || 'Qualification not set'}{doc.default_shift ? ` · ${doc.default_shift} shift` : ''}</div></div>
+                {isAdmin && <div className="flex items-center gap-2 text-[13px] text-fg-2">Active<Switch checked={doc.active} label={`${doc.name} active`} onChange={(v) => (v ? setActive.mutate({ id: doc.doctor_id, active: true }) : setDeactivating(doc))} /></div>}
               </header>
               <div className="px-4 py-3">
                 <div className="mb-2 flex items-center justify-between"><div className="label">Weekly hours</div>{isAdmin && <Button size="sm" variant="secondary" icon={<Plus className="h-3.5 w-3.5" />} onClick={() => setEditing({ doctor: doc, row: null })}>Add hours</Button>}</div>
@@ -58,7 +58,7 @@ export function DoctorsTab() {
       </div>
 
       <Card className="overflow-hidden">
-        <header className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-4 py-3"><div><h3 className="text-[15px] font-semibold">Leave, closures and blocked time</h3><p className="text-[12.5px] text-fg-2">Times here are not offered for booking. Appointments already made are not changed.</p></div>
+        <header className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-4 py-3"><div><h3 className="text-[15px] font-semibold">Leave, closures and blocked time</h3><p className="text-[13px] text-fg-2">Times here are not offered for booking. Appointments already made are not changed.</p></div>
           {canBlocks && <Button size="sm" variant="primary" icon={<CalendarOff className="h-4 w-4" />} onClick={() => setBlockOpen(true)}>Add leave or block time</Button>}</header>
         {live.length ? (
           <ul className="divide-y divide-line px-4">{live.map((b) => (

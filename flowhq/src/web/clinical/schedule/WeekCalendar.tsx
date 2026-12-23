@@ -39,7 +39,7 @@ export function WeekCalendar({ doctors, onOpen }: { doctors: Doctor[]; onOpen: (
         : <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-7" aria-label="Week">{w.days.map((d) => (
           <Card key={d.date} className={cn('flex min-h-[9rem] flex-col overflow-hidden', d.date === today && 'border-blue ring-1 ring-blue')}>
             <header className={cn('border-b border-line px-3 py-2', d.date === today ? 'bg-blue text-white' : 'bg-surface-2')}><div className="whitespace-nowrap font-display text-[13px] font-semibold">{dayName(d.date)}</div>{!d.closed && <div className={cn('num text-[12px]', d.date === today ? 'text-white/85' : 'text-fg-2')}>{d.summary.available} free</div>}</header>
-            <div className="flex-1 space-y-2 p-2.5 text-[12.5px]">
+            <div className="flex-1 space-y-2 p-2.5 text-[13px]">
               {d.closed ? <p className="text-muted">{CLOSED_TEXT[d.closed] || d.closed}</p> : (<>
                 {d.windows.map((x) => <p key={`${x.doctor_id}${x.shift}`} className="text-fg-2"><span className="font-medium text-fg">{doctor ? '' : `${x.doctor_name.replace(/^Dr\.?\s*/, 'Dr ')} `}</span>{x.start_time}–{x.end_time}</p>)}
                 {d.skips.filter((s) => !doctor || s.doctorId === doctor || s.doctorId === null).map((s, i) => <p key={`${s.reason}${i}`} className="text-warn">{SKIP_TEXT[s.reason] || s.reason}{s.doctorId ? ` (${doctors.find((x) => x.doctor_id === s.doctorId)?.name || s.doctorId})` : ''}</p>)}
@@ -47,7 +47,7 @@ export function WeekCalendar({ doctors, onOpen }: { doctors: Doctor[]; onOpen: (
                 <ul className="space-y-1">{d.appointments.map((a) => (
                   <li key={a.id}><button type="button" onClick={() => onOpen(a.booking_reference)} className="w-full rounded-lg border border-line bg-surface px-2 py-1.5 text-left transition-colors hover:border-line-2 hover:bg-surface-2">
                     <span className="num font-medium">{a.start_time}</span> <span className="truncate">{a.patient.name || 'Unnamed'}</span>
-                    <div className="mt-0.5 flex flex-wrap items-center gap-1 text-[11.5px] text-muted">{!doctor && a.doctor_name ? <span>{a.doctor_name}</span> : null}<StatusBadge status={a.status} /></div></button></li>))}</ul>
+                    <div className="mt-0.5 flex flex-wrap items-center gap-1 text-[12px] text-muted">{!doctor && a.doctor_name ? <span>{a.doctor_name}</span> : null}<StatusBadge status={a.status} /></div></button></li>))}</ul>
               </>)}
             </div>
           </Card>))}</div>}

@@ -57,7 +57,7 @@ function Overview({ a, categories }: { a: Analytics; categories: AnalyticsCatego
   const label = (s: string) => (s.startsWith('automation:') ? automation(s.slice(11) as never).name : tt(s));
   return (
     <div className="space-y-5">
-      <div className="flex flex-wrap items-center gap-2 text-[12.5px] text-fg-2">
+      <div className="flex flex-wrap items-center gap-2 text-[13px] text-fg-2">
         <Badge tone="blue">{a.period.label}</Badge>
         {a.incomplete && <Badge tone="amber" icon={<AlertTriangle className="h-3 w-3" />}>Some history was cut at the row limit</Badge>}
       </div>
@@ -65,9 +65,9 @@ function Overview({ a, categories }: { a: Analytics; categories: AnalyticsCatego
         {headline.map((m, i) => (
           <Card key={m.key} className={cn('relative overflow-hidden p-4', i === 0 && 'border-blue/25')}>
             {i === 0 && <div className="pointer-events-none absolute -right-10 -top-10 h-28 w-28 rounded-full bg-blue/20 blur-2xl" />}
-            <div className="text-[12.5px] text-fg-2">{tt(m.label)}</div>
+            <div className="text-[13px] text-fg-2">{tt(m.label)}</div>
             <div className="num mt-2 text-[28px] font-semibold leading-none">{show(m)}</div>
-            <div className="mt-2 text-[11.5px] text-muted">{tt(ANALYTICS_CATEGORIES[m.category].label)}</div>
+            <div className="mt-2 text-[12px] text-muted">{tt(ANALYTICS_CATEGORIES[m.category].label)}</div>
           </Card>
         ))}
       </section>
@@ -83,7 +83,7 @@ function Overview({ a, categories }: { a: Analytics; categories: AnalyticsCatego
                 <dl className="grid grid-cols-2 gap-x-6 gap-y-2.5 sm:grid-cols-3">
                   {metrics.map((m) => (
                     <div key={m.key} className="flex flex-col-reverse">
-                      <dt className="text-[11.5px] leading-snug text-muted">{tt(m.label)}</dt>
+                      <dt className="text-[12px] leading-snug text-muted">{tt(m.label)}</dt>
                       <dd className="num text-[18px] font-semibold text-fg">{show(m)}</dd>
                     </div>
                   ))}
@@ -118,7 +118,7 @@ function StoredReports({ q }: { q: { data?: Report[]; error: unknown; isLoading:
             <li key={x.id}>
               <button role="option" aria-selected={x.id === r.id} onClick={() => setSel(x.id)} className={cn('w-full rounded-lg px-3 py-2.5 text-left transition-colors', x.id === r.id ? 'bg-blue/[0.1] shadow-[inset_0_0_0_1px_rgb(var(--blue)/0.25)]' : 'hover:bg-surface-2')}>
                 <div className="truncate text-[13px] font-medium">{x.periodLabel || 'Weekly report'}</div>
-                <div className="text-[11.5px] text-muted">Generated {dateTime(f, x.generatedAt)}</div>
+                <div className="text-[12px] text-muted">Generated {dateTime(f, x.generatedAt)}</div>
               </button>
             </li>
           ))}

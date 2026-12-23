@@ -58,8 +58,8 @@ export function Login() {
         <form onSubmit={submit} className="card fhq-scale-in space-y-4 p-6 shadow-pop" style={{ '--d': '120ms' } as React.CSSProperties}>
           {google && (
             <>
-              <a href="/api/auth/google" className="press flex h-11 w-full items-center justify-center gap-2.5 rounded-lg border border-line-2 bg-surface text-[14.5px] font-semibold text-fg hover:bg-surface-2"><GoogleMark />Continue with Google</a>
-              <div className="flex items-center gap-3 text-[12.5px] text-muted"><span className="h-px flex-1 bg-line" />or with a password<span className="h-px flex-1 bg-line" /></div>
+              <a href="/api/auth/google" className="press flex h-11 w-full items-center justify-center gap-2.5 rounded-lg border border-line-2 bg-surface text-[15px] font-semibold text-fg hover:bg-surface-2"><GoogleMark />Continue with Google</a>
+              <div className="flex items-center gap-3 text-[13px] text-muted"><span className="h-px flex-1 bg-line" />or with a password<span className="h-px flex-1 bg-line" /></div>
             </>
           )}
           <div><label htmlFor="email" className="mb-1.5 block text-[13px] font-medium text-fg-2">Email</label><Input id="email" type="email" autoComplete="username" required icon={<Mail className="h-4 w-4" />} value={email} onChange={(e) => setEmail(e.target.value)} /></div>
@@ -67,7 +67,7 @@ export function Login() {
           {error && <p className="rounded-lg border border-bad/30 bg-bad/10 px-3 py-2 text-[13px] text-bad" role="alert">{error}</p>}
           <Button type="submit" variant="primary" className="w-full" loading={busy}>Sign in <ArrowRight className="h-4 w-4" /></Button>
         </form>
-        {demo && <p className="mt-4 text-center text-[12.5px] text-muted">Demo: <span className="text-fg-2">admin@flowhq.demo</span> or <span className="text-fg-2">staff@flowhq.demo</span>, password <span className="text-fg-2">demo1234</span></p>}
+        {demo && <p className="mt-4 text-center text-[13px] text-muted">Demo: <span className="text-fg-2">admin@flowhq.demo</span> or <span className="text-fg-2">staff@flowhq.demo</span>, password <span className="text-fg-2">demo1234</span></p>}
       </div>
     </div>
   );

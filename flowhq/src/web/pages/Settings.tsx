@@ -45,7 +45,7 @@ export default function Settings() {
           <ul className="hidden space-y-0.5 lg:block">
             {sections.map((s) => (
               <li key={s.key}>
-                <Link to={`/w/${ws.id}/settings/${s.key}`} aria-current={current === s.key ? 'page' : undefined} className={cn('flex h-9 items-center gap-2.5 rounded-lg px-2.5 text-[13.5px] transition-colors', current === s.key ? 'bg-blue/[0.12] font-medium text-fg shadow-[inset_0_0_0_1px_rgb(var(--blue)/0.25)]' : 'text-fg-2 hover:bg-surface hover:text-fg')}>
+                <Link to={`/w/${ws.id}/settings/${s.key}`} aria-current={current === s.key ? 'page' : undefined} className={cn('flex h-9 items-center gap-2.5 rounded-lg px-2.5 text-[14px] transition-colors', current === s.key ? 'bg-blue/[0.12] font-medium text-fg shadow-[inset_0_0_0_1px_rgb(var(--blue)/0.25)]' : 'text-fg-2 hover:bg-surface hover:text-fg')}>
                   <s.icon className={cn('h-4 w-4', current === s.key ? 'text-blue-bright' : 'text-muted')} />{tt(s.label)}
                 </Link>
               </li>
@@ -92,10 +92,10 @@ function StatusTile({ label, status, detail }: { label: string; status: string; 
   return (
     <div className="rounded-xl border border-line bg-bg-2 p-4">
       <div className="flex items-center justify-between gap-2">
-        <span className="text-[13.5px] font-medium">{label}</span>
+        <span className="text-[14px] font-medium">{label}</span>
         <Badge tone={ok ? 'green' : status === 'error' || status === 'not_connected' ? 'red' : 'neutral'} icon={ok ? <CheckCircle2 className="h-3 w-3" /> : status === 'unknown' ? <CircleDashed className="h-3 w-3" /> : <XCircle className="h-3 w-3" />}>{ok ? 'Connected' : status === 'unknown' ? 'No activity yet' : status === 'error' ? 'Check' : 'Not connected'}</Badge>
       </div>
-      <p className="mt-1.5 text-[12.5px] leading-relaxed text-fg-2">{detail}</p>
+      <p className="mt-1.5 text-[13px] leading-relaxed text-fg-2">{detail}</p>
     </div>
   );
 }
@@ -142,7 +142,7 @@ function FieldsCard({ title, subtitle, fields }: { title: string; subtitle?: str
 
 function FieldInput({ f, value, onChange, disabled }: { f: SettingField; value: string; onChange: (v: string) => void; disabled: boolean }) {
   const id = `s-${f.key}`;
-  if (f.type === 'boolean') return <div className="flex items-center gap-2.5 pt-0.5"><Switch checked={value === 'on'} onChange={(v) => onChange(v ? 'on' : 'off')} disabled={disabled} label={f.label} /><span className="text-[12.5px] text-fg-2">{value === 'on' ? 'On' : 'Off'}</span></div>;
+  if (f.type === 'boolean') return <div className="flex items-center gap-2.5 pt-0.5"><Switch checked={value === 'on'} onChange={(v) => onChange(v ? 'on' : 'off')} disabled={disabled} label={f.label} /><span className="text-[13px] text-fg-2">{value === 'on' ? 'On' : 'Off'}</span></div>;
   if (f.type === 'choice') return f.options && f.options.length <= 3
     ? <Segmented value={value} onChange={(v) => !disabled && onChange(v)} options={f.options} />
     : <Select id={id} value={value} onChange={(e) => onChange(e.target.value)} disabled={disabled}>{!value && <option value="">Not set</option>}{(f.options || []).map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}</Select>;
@@ -175,8 +175,8 @@ function ProfileCard() {
     <Card>
       <CardHeader title="Workspace" subtitle="The industry sets the words and the default modules. The design stays the same." />
       <form className="grid gap-4 p-5 md:grid-cols-2" onSubmit={(e) => { e.preventDefault(); save.mutate({ displayName: name, industry }); }}>
-        <label className="block"><span className="mb-1.5 block text-[12.5px] text-fg-2">Display name</span><Input value={name} onChange={(e) => setName(e.target.value)} disabled={!isAdmin} maxLength={80} /></label>
-        <label className="block"><span className="mb-1.5 block text-[12.5px] text-fg-2">Industry</span>
+        <label className="block"><span className="mb-1.5 block text-[13px] text-fg-2">Display name</span><Input value={name} onChange={(e) => setName(e.target.value)} disabled={!isAdmin} maxLength={80} /></label>
+        <label className="block"><span className="mb-1.5 block text-[13px] text-fg-2">Industry</span>
           <Select value={industry} onChange={(e) => setIndustry(e.target.value)} disabled={!isAdmin}>{me.industries.map((i) => <option key={i.key} value={i.key}>{i.label}</option>)}</Select>
           {desc && <span className="mt-1.5 block text-[12px] text-muted">{desc}</span>}
         </label>
@@ -207,7 +207,7 @@ function ModulesCard() {
           return (
             <li key={m.key} className={cn('flex items-center gap-3 rounded-lg px-2 py-2.5', !supported && 'opacity-50')}>
               <span className={cn('flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border', on ? 'border-blue/30 bg-blue/10 text-blue-bright' : 'border-line bg-surface-2 text-muted')}><Icon className="h-4 w-4" /></span>
-              <div className="min-w-0 flex-1"><div className="truncate text-[13px] font-medium">{tt(m.label)}</div><div className="truncate text-[11.5px] text-muted">{!supported ? 'Not available with this backend' : m.page ? 'Page and automations' : 'Automations and numbers'}</div></div>
+              <div className="min-w-0 flex-1"><div className="truncate text-[13px] font-medium">{tt(m.label)}</div><div className="truncate text-[12px] text-muted">{!supported ? 'Not available with this backend' : m.page ? 'Page and automations' : 'Automations and numbers'}</div></div>
               <Switch checked={on && supported} onChange={(v) => toggle(m.key, v)} disabled={!supported || !isAdmin || save.isPending} label={tt(m.label)} />
             </li>
           );
@@ -229,7 +229,7 @@ function BrandingCard() {
         <CardHeader title="Logo" subtitle="Shown in the workspace switcher. Use an https image link." />
         <form className="flex flex-wrap items-end gap-4 p-5" onSubmit={(e) => { e.preventDefault(); save.mutate({ logoUrl: logo }); }}>
           <Avatar text={ws.initials} src={valid && logo ? logo : null} size={56} tone="blue" />
-          <label className="block min-w-[240px] flex-1"><span className="mb-1.5 block text-[12.5px] text-fg-2">Logo URL</span><Input value={logo} onChange={(e) => setLogo(e.target.value)} disabled={!isAdmin} placeholder="https://" maxLength={500} aria-invalid={!valid} /></label>
+          <label className="block min-w-[240px] flex-1"><span className="mb-1.5 block text-[13px] text-fg-2">Logo URL</span><Input value={logo} onChange={(e) => setLogo(e.target.value)} disabled={!isAdmin} placeholder="https://" maxLength={500} aria-invalid={!valid} /></label>
           {isAdmin && <Button type="submit" variant="primary" disabled={!valid || logo === (ws.logoUrl || '')} loading={save.isPending}>Save</Button>}
         </form>
       </Card>
@@ -266,8 +266,8 @@ function TerminologyCard() {
             <fieldset key={n} className="rounded-xl border border-line bg-bg-2 p-4">
               <legend className="px-1 text-[12px] text-muted">{NOUN_LABEL[n]}</legend>
               <div className="grid grid-cols-2 gap-3">
-                <label><span className="mb-1 block text-[11.5px] text-fg-2">Singular</span><Input value={v[`${n}.singular`]} placeholder={base[n].singular} onChange={(e) => setV((s) => ({ ...s, [`${n}.singular`]: e.target.value }))} disabled={!isAdmin} maxLength={40} /></label>
-                <label><span className="mb-1 block text-[11.5px] text-fg-2">Plural</span><Input value={v[`${n}.plural`]} placeholder={base[n].plural} onChange={(e) => setV((s) => ({ ...s, [`${n}.plural`]: e.target.value }))} disabled={!isAdmin} maxLength={40} /></label>
+                <label><span className="mb-1 block text-[12px] text-fg-2">Singular</span><Input value={v[`${n}.singular`]} placeholder={base[n].singular} onChange={(e) => setV((s) => ({ ...s, [`${n}.singular`]: e.target.value }))} disabled={!isAdmin} maxLength={40} /></label>
+                <label><span className="mb-1 block text-[12px] text-fg-2">Plural</span><Input value={v[`${n}.plural`]} placeholder={base[n].plural} onChange={(e) => setV((s) => ({ ...s, [`${n}.plural`]: e.target.value }))} disabled={!isAdmin} maxLength={40} /></label>
               </div>
             </fieldset>
           ))}

@@ -24,14 +24,14 @@ export function MetricCard({ m, spark, emphasis }: { m: MetricValue; spark?: num
     <Card hover className={cn('group relative overflow-hidden p-4', emphasis && 'border-blue/25')}>
       {emphasis && <div className="pointer-events-none absolute -right-10 -top-10 h-28 w-28 rounded-full bg-blue/20 blur-2xl" />}
       <div className="flex items-start justify-between gap-2">
-        <span className="text-[12.5px] font-medium text-fg-2" title={label.hint}>{label.label}</span>
+        <span className="text-[13px] font-medium text-fg-2" title={label.hint}>{label.label}</span>
         <span className={cn('flex h-7 w-7 items-center justify-center rounded-lg border transition-colors', emphasis || m.key === 'ai_handled' ? 'border-blue/30 bg-blue/10 text-blue-bright' : 'border-line bg-surface-2 text-muted group-hover:text-blue-soft')}><Icon className="h-3.5 w-3.5" /></span>
       </div>
       <div className="mt-2.5 flex items-end justify-between gap-2">
         <div className="num-display text-[32px] font-semibold leading-none text-fg">{m.value === null ? '—' : <AnimatedNumber value={m.value} format={show} />}</div>
         {spark && <Sparkline values={spark} className="mb-0.5 opacity-80" />}
       </div>
-      <div className="mt-2 flex h-4 items-center gap-1.5 overflow-hidden whitespace-nowrap text-[11.5px] text-muted">
+      <div className="mt-2 flex h-4 items-center gap-1.5 overflow-hidden whitespace-nowrap text-[12px] text-muted">
         {delta !== null && delta !== 0 ? (
           <span className={cn('inline-flex items-center gap-0.5 font-medium', better === null ? 'text-fg-2' : better ? 'text-ok' : 'text-bad')}>
             {delta > 0 ? <ArrowUpRight className="h-3 w-3" /> : <ArrowDownRight className="h-3 w-3" />}{m.unit === 'percent' ? `${Math.abs(delta).toFixed(1)} pts` : show(Math.abs(delta))}
@@ -57,9 +57,9 @@ export function AiBadge({ label }: { label?: string }) {
 }
 export function StageDot({ stage }: { stage: ContactStage | null }) {
   const { t } = useWs();
-  if (!stage) return <span className="text-[12.5px] text-muted">—</span>;
+  if (!stage) return <span className="text-[13px] text-muted">—</span>;
   const tone = stage === 'hot' ? 'bg-blue-bright shadow-[0_0_8px_rgb(var(--blue-bright))]' : stage === 'warm' ? 'bg-blue-soft/70' : 'bg-muted';
-  return <span className="inline-flex items-center gap-1.5 text-[12.5px] text-fg-2"><span className={cn('h-2 w-2 rounded-full', tone)} />{t(`contactStage.${stage}`)}</span>;
+  return <span className="inline-flex items-center gap-1.5 text-[13px] text-fg-2"><span className={cn('h-2 w-2 rounded-full', tone)} />{t(`contactStage.${stage}`)}</span>;
 }
 export function Confidence({ value }: { value: number | null }) {
   if (value === null) return <span className="text-xs text-muted">—</span>;
@@ -80,10 +80,10 @@ export function ActivityRow({ a, compact }: { a: Activity; compact?: boolean }) 
             <span className="font-medium">{tt(def.label)}</span>
             {a.contactName && <> · {a.contactId ? <Link className="text-fg-2 hover:text-blue-soft" to={`/w/${ws.id}/contacts/${a.contactId}`}>{a.contactName}</Link> : <span className="text-fg-2">{a.contactName}</span>}</>}
           </p>
-          <time className="shrink-0 text-[11.5px] text-muted" title={a.at}>{compact ? relative(a.at) : time(f, a.at)}</time>
+          <time className="shrink-0 text-[12px] text-muted" title={a.at}>{compact ? relative(a.at) : time(f, a.at)}</time>
         </div>
-        {!compact && a.detail && <p className={cn('mt-0.5 line-clamp-2 text-[12.5px]', a.outcome === 'failed' ? 'text-bad/90' : 'text-fg-2')}>{a.detail}</p>}
-        {!compact && a.automationKey && <p className="mt-0.5 text-[11.5px] text-muted">{automation(a.automationKey).name}</p>}
+        {!compact && a.detail && <p className={cn('mt-0.5 line-clamp-2 text-[13px]', a.outcome === 'failed' ? 'text-bad/90' : 'text-fg-2')}>{a.detail}</p>}
+        {!compact && a.automationKey && <p className="mt-0.5 text-[12px] text-muted">{automation(a.automationKey).name}</p>}
       </div>
     </div>
   );
@@ -100,7 +100,7 @@ export function TaskRow({ task, action }: { task: Task; action?: ReactNode }) {
         <p className="truncate text-[13px]"><span className="font-medium text-fg">{tt(def.label)}</span>{task.contactName && <span className="text-fg-2"> · {task.contactName}</span>}</p>
         {task.detail && <p className="truncate text-[12px] text-muted">{tt(task.detail)}</p>}
       </Link>
-      {action || <span className="shrink-0 text-[11.5px] text-muted">{relative(task.dueAt)}</span>}
+      {action || <span className="shrink-0 text-[12px] text-muted">{relative(task.dueAt)}</span>}
     </div>
   );
 }

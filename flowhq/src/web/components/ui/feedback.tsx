@@ -24,12 +24,17 @@ export function ErrorState({ error, retry, className }: { error: unknown; retry?
   const msg = error instanceof Error ? error.message : 'Something went wrong';
   return (
     <div className={cn('flex flex-col items-center justify-center px-6 py-12 text-center', className)} role="alert">
-      <div className="mb-3 flex h-11 w-11 items-center justify-center rounded-xl border border-bad/30 bg-bad/10 text-bad"><AlertTriangle className="h-5 w-5" /></div>
+      <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-bad/10 text-bad"><AlertTriangle className="h-5 w-5" /></div>
       <p className="text-sm font-semibold text-fg">Could not load this</p>
       <p className="mt-1 max-w-sm text-[13px] text-fg-2">{msg}</p>
       {retry && <Button size="sm" className="mt-4" onClick={retry}>Try again</Button>}
     </div>
   );
+}
+
+// The one close control of every drawer, dialog and sheet: a round icon button, 44px on touch screens, 32px with a pointer.
+export function CloseButton({ onClick, className }: { onClick: () => void; className?: string }) {
+  return <button type="button" onClick={onClick} aria-label="Close" className={cn('press -mr-1.5 flex h-8 w-8 shrink-0 [@media(pointer:coarse)]:w-11 items-center justify-center rounded-full text-fg-2 transition-colors hover:bg-bg-2/70 hover:text-fg', className)}><X className="h-[18px] w-[18px]" /></button>;
 }
 
 function useEscape(open: boolean, onClose: () => void) {
@@ -82,8 +87,8 @@ export function Drawer({ open, onClose, title, subtitle, children, width = 520, 
         <div {...drag.handlers}>
           <Grabber />
           <header className="flex items-start justify-between gap-3 border-b border-line px-4 py-3 sm:px-5 sm:py-4">
-            <div className="min-w-0"><h2 className="truncate text-base font-semibold">{title}</h2>{subtitle && <div className="mt-0.5 text-[13px] text-fg-2">{subtitle}</div>}</div>
-            <Button variant="ghost" size="sm" onClick={onClose} aria-label="Close"><X className="h-4 w-4" /></Button>
+            <div className="min-w-0"><h2 className="truncate font-display text-[17px] font-semibold">{title}</h2>{subtitle && <div className="mt-0.5 text-[13px] text-fg-2">{subtitle}</div>}</div>
+            <CloseButton onClick={onClose} />
           </header>
         </div>
         <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">{children}</div>
@@ -124,7 +129,7 @@ export function Sheet({ open, onClose, title, subtitle, children, footer }: { op
           <div aria-hidden="true" className="mx-auto mb-1 mt-2 h-1 w-10 rounded-full bg-line-2" />
           <header className="flex items-start justify-between gap-3 px-4 pb-2 pt-1">
             <div className="min-w-0"><h2 className="truncate font-display text-[17px] font-semibold">{title}</h2>{subtitle && <div className="mt-0.5 truncate text-[13px] text-fg-2">{subtitle}</div>}</div>
-            <button type="button" onClick={onClose} aria-label="Close" className="press -mr-2 flex h-10 w-10 items-center justify-center rounded-full text-fg-2 hover:bg-surface"><X className="h-5 w-5" /></button>
+            <CloseButton onClick={onClose} />
           </header>
         </div>
         <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-4">{children}</div>

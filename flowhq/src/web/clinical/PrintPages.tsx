@@ -8,11 +8,12 @@ import { api, ws as wsPath } from '../lib/api';
 import { useWs } from '../lib/workspace';
 import { Button } from '../components/ui/primitives';
 import { ErrorState, Skeleton } from '../components/ui/feedback';
-import { CollectionsDocument, DailyPaymentsDocument, ExpensesDocument, InvoiceDocument, PrescriptionDocument } from './documents';
+import { CollectionsDocument, DailyPaymentsDocument, ExpensesDocument, InvoiceDocument, PrescriptionDocument, StaffAttendanceDocument } from './documents';
+import { monthLabel, useStaffMonth } from './StaffAttendance';
 import { useExpenses } from './Expenses';
 import { useDailyPayments } from './DailyPayments';
 import { monthName, useCollections } from './Collections';
-import { useClinic } from './common';
+import { useClinic, useToday } from './common';
 
 // One sheet of paper: if the content is taller than an A4 page (less the 10mm print margins), shrink it just enough to fit on ONE page.
 const PAGE_MM = 268;   // 297mm - 2 x 10mm margins = 277mm of paper, less a little slack. A normal prescription is shorter than this and is NOT shrunk; only a long one is shrunk, just enough to fit
@@ -40,7 +41,7 @@ export function useFitOnePage(wrap: React.RefObject<HTMLDivElement>, on: boolean
   }, [wrap, on]);
 }
 
-function Frame({ title, back, children, ready, fit }: { title: string; back: string; children: ReactNode; ready: boolean; fit?: boolean }) {
+function Frame({ title, back, children, ready, fit, wide }: { title: string; back: string; children: ReactNode; ready: boolean; fit?: boolean; wide?: boolean }) {
   const [sp] = useSearchParams(); const wrap = useRef<HTMLDivElement>(null); const [imgs, setImgs] = useState(false);
   useEffect(() => {   // wait for photos so they are on the paper
     if (!ready) return;
@@ -54,7 +55,7 @@ function Frame({ title, back, children, ready, fit }: { title: string; back: str
   useEffect(() => { if (imgs && sp.get('auto') === '1') window.print(); }, [imgs, sp]);
   return (
     <div className="min-h-full bg-bg-2 py-4 print:bg-white print:py-0">
-      <div className="no-print mx-auto mb-3 flex max-w-[210mm] items-center justify-between gap-3 px-3">
+      <div className={`no-print mx-auto mb-3 flex items-center justify-between gap-3 px-3 ${wide ? 'max-w-[297mm]' : 'max-w-[210mm]'}`}>
         <Link to={back} className="text-sm text-fg-2 hover:underline">← Back to the CRM</Link>
         <Button variant="primary" icon={<Printer className="h-4 w-4" />} onClick={() => window.print()} disabled={!imgs}>{imgs ? 'Print' : 'Loading photos…'}</Button>
       </div>
@@ -124,6 +125,18 @@ export function PrintDailyPayments() {
   return (
     <Frame title={`Daily payments ${month}`} back={`/w/${ws.id}/daily-payments?view=month&month=${month}`} ready={ready}>
       {err ? <ErrorState error={err} /> : !ready ? <Loading /> : <DailyPaymentsDocument clinic={clinic.data!} title={monthName(month)} data={list.data!} />}
+    </Frame>
+  );
+}
+
+export function PrintStaffAttendance() {
+  const { ws } = useWs(); const { month = '' } = useParams(); const today = useToday();
+  const clinic = useClinic(); const list = useStaffMonth(month);
+  const err = list.error || clinic.error;
+  const ready = !!(list.data && list.data.month === month && clinic.data);
+  return (
+    <Frame title={`Staff attendance ${month}`} back={`/w/${ws.id}/staff-attendance?tab=month&month=${month}`} ready={ready} wide>
+      {err ? <ErrorState error={err} /> : !ready ? <Loading /> : <StaffAttendanceDocument clinic={clinic.data!} title={monthLabel(month)} data={list.data!} printedOn={today} />}
     </Frame>
   );
 }

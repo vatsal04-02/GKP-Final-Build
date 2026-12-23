@@ -45,12 +45,12 @@ function ControlPanel({ ov, admin }: { ov: Overview; admin: boolean }) {
       <div className="flex flex-wrap items-center gap-x-6 gap-y-3 px-4 py-4 max-sm:order-3 max-sm:border-t max-sm:border-line sm:px-5">
         <div className="min-w-0 flex-1 basis-80">
           <div className="flex flex-wrap items-center gap-2.5"><h2 className="text-base font-semibold">WhatsApp AI booking</h2><Badge tone={stopped ? 'red' : on ? 'green' : 'amber'} icon={stopped ? <ShieldAlert className="h-3 w-3" /> : <Power className="h-3 w-3" />}>{stopped ? 'ON, but stopped for safety' : on ? 'ON' : 'OFF'}</Badge></div>
-          <p className="mt-1 max-w-[62ch] text-[13.5px] text-fg-2">
+          <p className="mt-1 max-w-[62ch] text-[14px] text-fg-2">
             {stopped ? 'The booking settings have a problem, so the assistant cannot book. Staff can still book.' : on ? 'The assistant can offer free times and book them after the patient confirms. Staff can also book, move and cancel.' : 'New AI bookings are disabled. Existing appointments are untouched, and staff can still book, move and cancel.'}
           </p>
-          {stopped && ai.problems.length > 0 && <ul className="mt-1.5 list-disc pl-5 text-[12.5px] text-bad">{ai.problems.slice(0, 4).map((p) => <li key={p}>{p}</li>)}</ul>}
+          {stopped && ai.problems.length > 0 && <ul className="mt-1.5 list-disc pl-5 text-[13px] text-bad">{ai.problems.slice(0, 4).map((p) => <li key={p}>{p}</li>)}</ul>}
         </div>
-        {admin ? <div className="flex items-center gap-3"><span className="text-[13px] font-medium text-fg-2">{on ? 'On' : 'Off'}</span><Switch checked={on} label="WhatsApp AI booking" onChange={flip} /></div> : <span className="text-[12.5px] text-muted">Only an admin can change this</span>}
+        {admin ? <div className="flex items-center gap-3"><span className="text-[13px] font-medium text-fg-2">{on ? 'On' : 'Off'}</span><Switch checked={on} label="WhatsApp AI booking" onChange={flip} /></div> : <span className="text-[13px] text-muted">Only an admin can change this</span>}
       </div>
       {ov.audit_health && (ov.audit_health.level !== 'ok' || (!ov.audit_health.durable && !ws.demo)) && (
         <div role="alert" className={cn('border-t px-4 py-3 text-[13px] max-sm:order-1 sm:px-5', ov.audit_health.level === 'red' || !ov.audit_health.durable ? 'border-bad/30 bg-bad/10 text-bad' : 'border-warn/30 bg-warn/10 text-warn')}>
@@ -69,7 +69,7 @@ function ControlPanel({ ov, admin }: { ov: Overview; admin: boolean }) {
           {(['morning', 'evening'] as const).map((k) => <span key={k} className="inline-flex items-center gap-2 capitalize text-fg-2">{k} shift{admin ? <Switch checked={ov.shifts[k]} label={`${k} shift`} onChange={(v) => shift(k, v)} /> : <Badge tone={ov.shifts[k] ? 'green' : 'neutral'}>{ov.shifts[k] ? 'On' : 'Off'}</Badge>}</span>)}
         </div>
       </div>
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-line bg-surface-2 px-4 py-2 text-[12.5px] text-fg-2 max-sm:order-5 sm:px-5">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-line bg-surface-2 px-4 py-2 text-[13px] text-fg-2 max-sm:order-5 sm:px-5">
         <span>{ov.last_config_update ? `Settings last changed ${when(ov.last_config_update.at)} by ${ov.last_config_update.by || 'unknown'}` : 'Settings not changed yet'}</span><span>Clinic time zone: {ov.timezone}</span>
         {ov.audit_health && ov.audit_health.level !== 'ok' && <span className="inline-flex items-center gap-1 font-medium text-bad"><AlertTriangle className="h-3.5 w-3.5" />Change log needs attention (see above)</span>}
       </div>

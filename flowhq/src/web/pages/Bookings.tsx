@@ -60,7 +60,7 @@ export default function Bookings() {
           <div className="divide-y divide-line">
             {days.map((d) => (
               <section key={d.key} aria-label={d.label}>
-                <h2 className="sticky top-0 z-[1] flex items-center justify-between border-b border-line bg-surface/95 px-5 py-2 text-[12.5px] font-semibold text-muted backdrop-blur">
+                <h2 className="sticky top-0 z-[1] flex items-center justify-between border-b border-line bg-surface/95 px-5 py-2 text-[13px] font-semibold text-muted backdrop-blur">
                   <span>{d.label}</span><span className="num normal-case">{tt(`${d.items.length} ${d.items.length === 1 ? '{booking.singular|lower}' : '{booking.plural|lower}'}`)}</span>
                 </h2>
                 <ul className="divide-y divide-line/60">{d.items.map((b) => <BookingRow key={b.id} b={b} />)}</ul>
@@ -88,15 +88,15 @@ function BookingRow({ b }: { b: Booking }) {
     <li className={cn('flex flex-wrap items-center gap-x-4 gap-y-2 px-5 py-3 transition-colors hover:bg-surface-2/60', b.status === 'cancelled' && 'opacity-60')}>
       <div className="w-[92px] shrink-0">
         <div className="num text-[14px] font-semibold text-fg">{time(f, b.start)}</div>
-        <div className="num text-[11.5px] text-muted">{b.end ? `until ${time(f, b.end)}` : ''}</div>
+        <div className="num text-[12px] text-muted">{b.end ? `until ${time(f, b.end)}` : ''}</div>
       </div>
       <div className="min-w-[200px] flex-1">
         <div className="flex flex-wrap items-center gap-2">
-          {b.contactId ? <Link to={`/w/${ws.id}/contacts/${b.contactId}`} className="truncate text-[13.5px] font-medium text-fg hover:text-blue-soft">{b.contactName || t('contact.singular')}</Link> : <span className="truncate text-[13.5px] font-medium">{b.contactName || t('contact.singular')}</span>}
+          {b.contactId ? <Link to={`/w/${ws.id}/contacts/${b.contactId}`} className="truncate text-[14px] font-medium text-fg hover:text-blue-soft">{b.contactName || t('contact.singular')}</Link> : <span className="truncate text-[14px] font-medium">{b.contactName || t('contact.singular')}</span>}
           <Badge tone={STATUS_TONE[b.status]}>{t(`bookingStatus.${b.status}`)}</Badge>
           {b.needsOutcome && <Badge tone="amber">Outcome not marked</Badge>}
         </div>
-        <p className="mt-0.5 truncate text-[12.5px] text-fg-2">{[b.title || b.service || t('booking.singular'), b.owner].filter(Boolean).join(' · ')}</p>
+        <p className="mt-0.5 truncate text-[13px] text-fg-2">{[b.title || b.service || t('booking.singular'), b.owner].filter(Boolean).join(' · ')}</p>
         {b.automationsDone.length > 0 && (
           <div className="mt-1.5 flex flex-wrap gap-1.5">
             {b.automationsDone.map((a, i) => (
@@ -106,7 +106,7 @@ function BookingRow({ b }: { b: Booking }) {
         )}
       </div>
       <div className="flex shrink-0 items-center gap-3">
-        <span className={cn('inline-flex items-center gap-1 text-[11.5px]', b.source.kind === 'assistant' ? 'text-blue-soft' : 'text-muted')}>{b.source.kind === 'assistant' && <Sparkles className="h-3 w-3" />}{b.source.label}</span>
+        <span className={cn('inline-flex items-center gap-1 text-[12px]', b.source.kind === 'assistant' ? 'text-blue-soft' : 'text-muted')}>{b.source.kind === 'assistant' && <Sparkles className="h-3 w-3" />}{b.source.label}</span>
         {b.value !== null && <span className="num text-[13px] font-medium text-fg">{money(f, b.value)}</span>}
         {canMark && (
           <div className="flex gap-1.5">

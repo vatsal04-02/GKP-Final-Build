@@ -76,7 +76,7 @@ export default function Expenses() {
                         <span className="num mt-0.5 flex h-7 min-w-7 shrink-0 items-center justify-center rounded-full bg-sage/60 px-1.5 text-[12px] font-semibold text-fg-2">{r.serialNo}</span>
                         <span className="min-w-0 flex-1">
                           <span className={cn('line-clamp-2 break-words text-[15px] font-medium', r.cancelled && 'text-muted line-through')}>{r.spentOn}</span>
-                          <span className="block truncate text-[12.5px] text-muted">{fdate(r.date)} · {r.signedBy}{r.cancelled && <span className="font-semibold text-bad"> · Cancelled</span>}</span>
+                          <span className="block truncate text-[13px] text-muted">{fdate(r.date)} · {r.signedBy}{r.cancelled && <span className="font-semibold text-bad"> · Cancelled</span>}</span>
                         </span>
                         <span className="shrink-0 text-right">
                           <span className={cn('num block text-[15px] font-semibold', r.cancelled && 'text-muted line-through')}>{rs(r.amountPaise)}</span>
@@ -88,7 +88,7 @@ export default function Expenses() {
                 </ul>
                 <div className="hidden overflow-x-auto md:block">
                   <table className="w-full min-w-[720px] text-left text-[13px]">
-                    <thead><tr className="border-b border-line bg-sage/40 text-[12.5px] text-fg-2">{['S.No', 'Date', 'Spending for', 'Amount', 'Signature'].map((h) => <th key={h} className={cn('px-3 py-2.5 font-semibold first:pl-4', h === 'Amount' && 'text-right')}>{h}</th>)}<th className="px-4 py-2.5"><span className="sr-only">Details</span></th></tr></thead>
+                    <thead><tr className="border-b border-line bg-sage/40 text-[13px] text-fg-2">{['S.No', 'Date', 'Spending for', 'Amount', 'Signature'].map((h) => <th key={h} className={cn('px-3 py-2.5 font-semibold first:pl-4', h === 'Amount' && 'text-right')}>{h}</th>)}<th className="px-4 py-2.5"><span className="sr-only">Details</span></th></tr></thead>
                     <tbody>
                       {d.rows.map((r) => (
                         <tr key={r.expenseId} className="border-b border-line/60 last:border-0">
@@ -143,7 +143,7 @@ function SignaturePad({ onChange }: { onChange: (png: string) => void }) {
   return (
     <div>
       <div className="mb-1 flex items-center justify-between">
-        <span className="text-[12.5px] font-medium text-fg-2">Signature <span className="text-bad">*</span></span>
+        <span className="text-[13px] font-medium text-fg-2">Signature <span className="text-bad">*</span></span>
         <button type="button" onClick={clear} disabled={!drawn} className="press -my-2 inline-flex items-center gap-1 px-2 py-2 text-[13px] text-blue-soft disabled:opacity-40"><Eraser className="h-3.5 w-3.5" />Clear</button>
       </div>
       <div className="relative">
@@ -215,14 +215,14 @@ function DetailDialog({ expense: x, canCancel, onClose, onCancelled }: { expense
     <Modal open onClose={onClose} label={`Expense S.No ${x.serialNo}`} className="w-[min(460px,96vw)]">
       <form className="space-y-3.5 p-5" onSubmit={(e) => { e.preventDefault(); setErr(''); if (reason.trim().length < 3) { setErr('Give a reason'); return; } cancel.mutate(); }}>
         <div>
-          <p className="text-[12.5px] text-muted">S.No {x.serialNo} · {fdate(x.date)}</p>
+          <p className="text-[13px] text-muted">S.No {x.serialNo} · {fdate(x.date)}</p>
           <h2 className={cn('break-words text-lg font-semibold', x.cancelled && 'line-through')}>{x.spentOn}</h2>
           <p className={cn('num-display mt-1 text-[26px] leading-none', x.cancelled && 'text-muted line-through')}>{rs(x.amountPaise)}</p>
         </div>
         <div>
           {x.hasSignature && <Signature src={signatureUrl(ws.id, x.expenseId)} by={x.signedBy} className="h-28 w-full" />}
-          <p className="mt-1 text-[13.5px]">Signed by <b>{x.signedBy}</b></p>
-          <p className="text-[12.5px] text-muted">Entered by {x.createdBy}{x.createdAt ? ` on ${when(x.createdAt)}` : ''}</p>
+          <p className="mt-1 text-[14px]">Signed by <b>{x.signedBy}</b></p>
+          <p className="text-[13px] text-muted">Entered by {x.createdBy}{x.createdAt ? ` on ${when(x.createdAt)}` : ''}</p>
         </div>
         {x.cancelled && <p className="rounded-lg bg-bad/10 px-3 py-2 text-[13px] text-fg-2"><b className="text-bad">Cancelled</b> by {x.cancelledBy}{x.cancelledAt ? ` on ${when(x.cancelledAt)}` : ''}: {x.cancelReason}</p>}
         {asking && <Field label="Why is this entry being cancelled?" required hint="It stays on the register, struck through, and leaves the total. This cannot be undone."><Textarea className="max-sm:text-[16px]" value={reason} onChange={(e) => setReason(e.target.value)} rows={2} maxLength={300} autoFocus /></Field>}

@@ -65,10 +65,10 @@ function ConversationItem({ c, active, onOpen }: { c: Conversation; active: bool
         <Avatar text={initials(c.contactName)} size={40} tone={active ? 'blue' : 'neutral'} />
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2">
-            <span className={cn('truncate text-[15px] md:text-[13.5px]', c.unread ? 'font-semibold text-fg' : 'font-medium text-fg')}>{c.contactName}</span>
+            <span className={cn('truncate text-[15px] md:text-[14px]', c.unread ? 'font-semibold text-fg' : 'font-medium text-fg')}>{c.contactName}</span>
             <span className="ml-auto shrink-0 text-[12px] text-muted">{relative(c.lastMessageAt)}</span>
           </div>
-          <p className={cn('mt-0.5 truncate text-[13.5px] md:text-[12.5px]', c.unread ? 'text-fg-2' : 'text-muted')}>{c.lastMessageDirection === 'out' && <span className="text-muted">You: </span>}{c.lastMessagePreview || '—'}</p>
+          <p className={cn('mt-0.5 truncate text-[14px] md:text-[13px]', c.unread ? 'text-fg-2' : 'text-muted')}>{c.lastMessageDirection === 'out' && <span className="text-muted">You: </span>}{c.lastMessagePreview || '—'}</p>
           <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
             {c.attentionRequired && <AttentionBadge priority={c.priority} />}
             {!c.attentionRequired && c.aiActive && <AiBadge label={tt('{ai.short} active')} />}
@@ -155,7 +155,7 @@ function Bubble({ m, automationName, aiName, showAi }: { m: Message; automationN
   const who = m.author.kind === 'ai' ? aiName : m.author.kind === 'automation' ? automationName : m.author.kind === 'staff' ? m.author.name : m.author.kind === 'system' ? m.author.name : m.author.name;
   return (
     <div className={cn('flex animate-fade-up flex-col', out ? 'items-end' : 'items-start')}>
-      <div className={cn('max-w-[86%] rounded-2xl border px-3.5 py-2.5 text-[14.5px] leading-relaxed md:max-w-[78%] md:text-[13.5px]',
+      <div className={cn('max-w-[86%] rounded-2xl border px-3.5 py-2.5 text-[15px] leading-relaxed md:max-w-[78%] md:text-[14px]',
         !out && 'rounded-bl-md border-line bg-surface text-fg',
         out && m.author.kind === 'ai' && 'ai-tint rounded-br-md text-fg',
         out && m.author.kind === 'staff' && 'rounded-br-md border-blue/25 bg-blue/[0.07] text-fg',
@@ -171,7 +171,7 @@ function Bubble({ m, automationName, aiName, showAi }: { m: Message; automationN
         {out && <SendStatus m={m} />}
       </div>
       {showAi && m.ai && (m.ai.intent || m.ai.status) && (
-        <div className="mt-1.5 flex max-w-[78%] flex-wrap items-center gap-2 rounded-lg border border-blue/20 bg-blue/[0.05] px-2.5 py-1.5 text-[11.5px]">
+        <div className="mt-1.5 flex max-w-[78%] flex-wrap items-center gap-2 rounded-lg border border-blue/20 bg-blue/[0.05] px-2.5 py-1.5 text-[12px]">
           <Sparkles className="h-3 w-3 text-blue-bright" />
           <span className="text-fg-2">Intent <span className="text-fg">{label(m.ai.intent)}</span></span>
           {m.ai.confidence !== null && <Confidence value={m.ai.confidence} />}
@@ -217,9 +217,9 @@ function Composer({ c }: { c: Conversation }) {
         <div className="rounded-xl border border-line bg-surface transition-colors focus-within:border-blue/50 focus-within:shadow-[0_0_0_3px_rgb(var(--blue)/0.12)]">
           <textarea value={text} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); submit(); } }}
             placeholder={`Reply to ${c.contactName}…`} rows={2} maxLength={4096} aria-label="Reply"
-            className="block w-full resize-none bg-transparent px-3.5 pt-3 text-[13.5px] leading-relaxed text-fg outline-none placeholder:text-muted" />
+            className="block w-full resize-none bg-transparent px-3.5 pt-3 text-[14px] leading-relaxed text-fg outline-none placeholder:text-muted" />
           <div className="flex items-center justify-between gap-3 px-3 pb-2.5">
-            <span className="text-[11.5px] text-muted">{c.replyWindow.closesAt ? `Reply window open until ${dateTime(f, c.replyWindow.closesAt)}` : ''}</span>
+            <span className="text-[12px] text-muted">{c.replyWindow.closesAt ? `Reply window open until ${dateTime(f, c.replyWindow.closesAt)}` : ''}</span>
             <div className="flex items-center gap-2"><span className="hidden text-[12px] text-muted sm:inline">⌘↵ to send</span><Button variant="primary" size="sm" icon={<Send className="h-3.5 w-3.5" />} loading={send.isPending} disabled={!text.trim()} onClick={submit}>Send</Button></div>
           </div>
         </div>
@@ -243,7 +243,7 @@ function ContextPanel({ c, contact }: { c: Conversation; contact: Contact | null
           {has('ai') && (
             <div className="ai-tint rounded-xl border p-3">
               <div className="mb-2 flex items-center gap-1.5 text-[12px] font-semibold text-blue-soft"><Sparkles className="h-3.5 w-3.5" />{tt('{ai.name} insight')}</div>
-              <dl className="space-y-2 text-[12.5px]">
+              <dl className="space-y-2 text-[13px]">
                 <Row k="Summary" v={contact.aiSummary} />
                 <Row k={t('service.singular')} v={contact.interest} />
                 <Row k="Last intent" v={c.lastIntent ? c.lastIntent.replace(/_/g, ' ') : null} />
@@ -252,7 +252,7 @@ function ContextPanel({ c, contact }: { c: Conversation; contact: Contact | null
               </dl>
             </div>
           )}
-          <dl className="space-y-2 rounded-xl border border-line bg-surface p-3 text-[12.5px]">
+          <dl className="space-y-2 rounded-xl border border-line bg-surface p-3 text-[13px]">
             <Row k="Source" v={contact.source} />
             <Row k="Owner" v={contact.owner || c.assignedTo} />
             <Row k="First contact" v={contact.createdAt ? dateTime(f, contact.createdAt) : null} />
@@ -264,5 +264,5 @@ function ContextPanel({ c, contact }: { c: Conversation; contact: Contact | null
   );
 }
 function Row({ k, v, tone }: { k: string; v: string | null; tone?: 'amber' }) {
-  return <div><dt className="text-[12.5px] text-muted">{k}</dt><dd className={cn('mt-0.5', tone === 'amber' ? 'text-warn' : v ? 'text-fg' : 'text-muted')}>{v || '—'}</dd></div>;
+  return <div><dt className="text-[13px] text-muted">{k}</dt><dd className={cn('mt-0.5', tone === 'amber' ? 'text-warn' : v ? 'text-fg' : 'text-muted')}>{v || '—'}</dd></div>;
 }

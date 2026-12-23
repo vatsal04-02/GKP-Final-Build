@@ -42,7 +42,7 @@ function ConditionSuggestions({ f, set }: { f: Form; set: <K extends keyof Form>
     if (!f.advice.trim() && s.advice) { set('advice', s.advice); filled.push('advice'); }
     if (filled.length) toast('ok', `Filled the ${filled.join(' and ')} from your last prescription for this condition${s.lastUsed ? ` (${fdate(s.lastUsed)})` : ''}. Please review and edit.`);
   };
-  const chip = 'rounded-full border border-line-2 bg-surface px-2.5 py-1.5 text-[12.5px] text-fg hover:bg-surface-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent';
+  const chip = 'rounded-full border border-line-2 bg-surface px-2.5 py-1.5 text-[13px] text-fg hover:bg-surface-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent';
   return (
     <div className="-mt-1.5 flex flex-wrap gap-1.5 sm:col-span-2" aria-label="Condition suggestions">
       {shown.map((c) => <button key={c.name} type="button" className={cn(chip, c.learned && 'border-blue/40')} onClick={() => pick(c.name)} title={c.learned ? 'Treated at this clinic: also fills the empty treatment and advice' : undefined}>{c.name}</button>)}
@@ -88,12 +88,12 @@ function List() {
           <>
           <ul className="divide-y divide-line/60 md:hidden" aria-label="Prescriptions">{list.data.map((r) => (
             <li key={r.rxId}><Link to={`/w/${ws.id}/prescriptions/${r.rxId}`} className="row-tap block px-4 py-3">
-              <div className="flex items-start justify-between gap-2"><div className="min-w-0"><div className="truncate text-[15px] font-medium">{r.patientName || '—'}</div></div><span className="num shrink-0 text-[12.5px] text-muted">{fdate(r.rxDate)}</span></div>
+              <div className="flex items-start justify-between gap-2"><div className="min-w-0"><div className="truncate text-[15px] font-medium">{r.patientName || '—'}</div></div><span className="num shrink-0 text-[13px] text-muted">{fdate(r.rxDate)}</span></div>
               <div className="mt-0.5 truncate text-[13px] text-fg-2">{r.diagnosis || 'No diagnosis entered'}</div>
               <div className="mt-0.5 truncate text-[12px] text-muted">{[r.treatingPhysio, r.images.length > 0 && `${r.images.length} photo${r.images.length === 1 ? '' : 's'}`, r.rxId].filter(Boolean).join(' · ')}</div>
             </Link></li>))}</ul>
           <div className="hidden overflow-x-auto md:block"><table className="w-full min-w-[760px] text-left text-[13px]">
-            <thead><tr className="border-b border-line bg-sage/40 text-[12.5px] text-fg-2"><th className="px-4 py-2.5 font-semibold">Rx</th><th className="px-3 py-2.5 font-semibold">Date</th><th className="px-3 py-2.5 font-semibold">Patient</th><th className="px-3 py-2.5 font-semibold">Diagnosis</th><th className="px-3 py-2.5 font-semibold">Physiotherapist</th><th className="px-3 py-2.5 font-semibold">Photos</th></tr></thead>
+            <thead><tr className="border-b border-line bg-sage/40 text-[13px] text-fg-2"><th className="px-4 py-2.5 font-semibold">Rx</th><th className="px-3 py-2.5 font-semibold">Date</th><th className="px-3 py-2.5 font-semibold">Patient</th><th className="px-3 py-2.5 font-semibold">Diagnosis</th><th className="px-3 py-2.5 font-semibold">Physiotherapist</th><th className="px-3 py-2.5 font-semibold">Photos</th></tr></thead>
             <tbody>{list.data.map((r) => (
               <tr key={r.rxId} onClick={() => nav(`/w/${ws.id}/prescriptions/${r.rxId}`)} className="cursor-pointer border-b border-line/60 last:border-0 hover:bg-sage/30">
                 <td className="px-4 py-2.5 font-mono text-[12px]">{r.rxId}</td><td className="px-3 py-2.5 whitespace-nowrap">{fdate(r.rxDate)}</td>
@@ -210,10 +210,10 @@ function Editor({ rxId }: { rxId: string }) {
             <Field label="Patient" required className="sm:col-span-2" hint={isNew ? <button type="button" className="underline" onClick={() => setNewPatient(true)}>Not registered yet? Add a new patient</button> : undefined}>
               <PatientPicker value={f.patient} onChange={(p) => set('patient', p)} disabled={!isNew} />
             </Field>
-            {info && <div className="sm:col-span-2 -mt-1 flex flex-wrap gap-x-4 gap-y-1 text-[12.5px] text-fg-2"><span>Patient ID: <b className="font-medium text-fg">{info.patientId}</b></span>{info.age && <span>Age: {info.age}</span>}{info.sex && <span>Sex: {info.sex}</span>}{info.phone && <span>{info.phone}</span>}</div>}
-            {last && <button type="button" onClick={copyLast} className="press flex min-w-0 items-center gap-2.5 rounded-xl border border-blue/30 bg-blue/5 px-3.5 py-3 text-left text-[13.5px] sm:col-span-2">
+            {info && <div className="sm:col-span-2 -mt-1 flex flex-wrap gap-x-4 gap-y-1 text-[13px] text-fg-2"><span>Patient ID: <b className="font-medium text-fg">{info.patientId}</b></span>{info.age && <span>Age: {info.age}</span>}{info.sex && <span>Sex: {info.sex}</span>}{info.phone && <span>{info.phone}</span>}</div>}
+            {last && <button type="button" onClick={copyLast} className="press flex min-w-0 items-center gap-2.5 rounded-xl border border-blue/30 bg-blue/5 px-3.5 py-3 text-left text-[14px] sm:col-span-2">
               <Copy className="h-4 w-4 shrink-0 text-blue-bright" />
-              <span className="min-w-0"><span className="block font-semibold">Copy from last visit ({fdate(last.rxDate)})</span><span className="block truncate text-[12.5px] text-fg-2">{last.diagnosis || 'Previous prescription'} · fills only the empty boxes</span></span>
+              <span className="min-w-0"><span className="block font-semibold">Copy from last visit ({fdate(last.rxDate)})</span><span className="block truncate text-[13px] text-fg-2">{last.diagnosis || 'Previous prescription'} · fills only the empty boxes</span></span>
             </button>}
             <Field label="Date"><Input type="date" value={f.rxDate} onChange={(e) => set('rxDate', e.target.value)} /></Field>
             <Field label="Treating physiotherapist" required={!me.user.clinician && physios.length > 0}>
@@ -233,7 +233,7 @@ function Editor({ rxId }: { rxId: string }) {
             </div>
             <div className="sm:col-span-2">
               <button type="button" onClick={() => setMoreOpen((o) => !o)} aria-expanded={showMore} disabled={showMore && !moreOpen}
-                className="press flex w-full items-center justify-between gap-2 rounded-lg border border-dashed border-line-2 px-3 py-2.5 text-left text-[13.5px] font-medium text-fg-2 disabled:cursor-default">
+                className="press flex w-full items-center justify-between gap-2 rounded-lg border border-dashed border-line-2 px-3 py-2.5 text-left text-[14px] font-medium text-fg-2 disabled:cursor-default">
                 <span>More details <span className="font-normal text-muted">· history, examination (O/E)</span></span>
                 <ChevronDown className={cn('h-4 w-4 shrink-0 transition-transform', showMore && 'rotate-180')} />
               </button>
@@ -257,19 +257,19 @@ function Editor({ rxId }: { rxId: string }) {
             <div className="space-y-3 p-5 pt-3">
               <input ref={file} type="file" accept="image/jpeg,image/png" multiple className="hidden" onChange={(e) => addFiles(e.target.files)} />
               <Button variant="secondary" icon={<ImagePlus className="h-4 w-4" />} onClick={() => file.current?.click()}>Add photo</Button>
-              {photoErr && <p className="text-[12.5px] text-bad" role="alert">{photoErr}</p>}
-              {isNew && !f.patient && pending.length > 0 && <p className="text-[12.5px] text-muted">Photos are saved with the prescription once you choose a patient and save.</p>}
+              {photoErr && <p className="text-[13px] text-bad" role="alert">{photoErr}</p>}
+              {isNew && !f.patient && pending.length > 0 && <p className="text-[13px] text-muted">Photos are saved with the prescription once you choose a patient and save.</p>}
               <ul className="grid grid-cols-2 gap-2.5">
                 {savedImages.map((im) => (
                   <li key={im.imageId} className="relative overflow-hidden rounded-lg border border-line bg-surface-2">
                     <img src={imageUrl(im.imageId)} alt={im.caption || 'Saved clinical photograph'} className="aspect-square w-full object-cover" loading="lazy" />
-                    <div className="flex items-center justify-between gap-1 px-2 py-1.5 text-[11.5px]"><Badge tone="green">Saved</Badge><button type="button" className="text-muted hover:text-bad" onClick={() => { if (window.confirm('Remove this photo from the prescription?')) removeSaved.mutate(im.imageId); }} disabled={removeSaved.isPending}>Remove</button></div>
+                    <div className="flex items-center justify-between gap-1 px-2 py-1.5 text-[12px]"><Badge tone="green">Saved</Badge><button type="button" className="text-muted hover:text-bad" onClick={() => { if (window.confirm('Remove this photo from the prescription?')) removeSaved.mutate(im.imageId); }} disabled={removeSaved.isPending}>Remove</button></div>
                   </li>
                 ))}
                 {pending.map((p) => (
                   <li key={p.key} className="relative overflow-hidden rounded-lg border border-dashed border-line-2 bg-surface-2">
                     <img src={p.url} alt="Photo preview" className="aspect-square w-full object-cover" />
-                    <div className="space-y-1 px-2 py-1.5 text-[11.5px]">
+                    <div className="space-y-1 px-2 py-1.5 text-[12px]">
                       <div className="flex items-center justify-between gap-1">{p.state === 'uploading' ? <Badge tone="blue">Saving…</Badge> : p.state === 'failed' ? <Badge tone="red">Not saved</Badge> : <Badge tone="amber">Not saved yet</Badge>}
                         <button type="button" className="text-muted hover:text-bad" aria-label="Remove this photo before saving" onClick={() => setPending((l) => l.filter((x) => x.key !== p.key))} disabled={p.state === 'uploading'}><X className="h-3.5 w-3.5" /></button></div>
                       {p.error && <div className="text-bad">{p.error}</div>}
@@ -278,7 +278,7 @@ function Editor({ rxId }: { rxId: string }) {
                   </li>
                 ))}
               </ul>
-              {!savedImages.length && !pending.length && <p className="text-[12.5px] text-muted">No photographs attached.</p>}
+              {!savedImages.length && !pending.length && <p className="text-[13px] text-muted">No photographs attached.</p>}
             </div>
           </Card>
           <p className="px-1 text-[12px] leading-relaxed text-muted">Prescriptions are stored as typed and every save keeps the earlier version. Photos are stored in the clinic’s own records and are only shown to signed-in staff.</p>

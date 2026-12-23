@@ -40,11 +40,11 @@ function List() {
           <>
           <ul className="divide-y divide-line/60 md:hidden" aria-label="Invoices">{list.data.map((i) => (
             <li key={i.invoiceNo}><Link to={`/w/${ws.id}/invoices/${i.invoiceNo}`} className="row-tap block px-4 py-3">
-              <div className="flex items-start justify-between gap-2"><div className="min-w-0"><div className="truncate text-[15px] font-medium">{i.patientName || '—'}</div><div className="truncate text-[12.5px] text-muted"><span className="font-mono">{i.invoiceNo}</span> · {fdate(i.date)}</div></div><div className="shrink-0 text-right"><div className="num text-[15px] font-semibold">{rs(i.totalPaise)}</div></div></div>
-              <div className="mt-1.5 flex items-center justify-between gap-2 text-[12.5px]"><PaymentBadge status={i.paymentStatus} />{i.balancePaise > 0 ? <span className="num font-medium text-bad">{rs(i.balancePaise)} due</span> : <span className="text-muted">Settled</span>}</div>
+              <div className="flex items-start justify-between gap-2"><div className="min-w-0"><div className="truncate text-[15px] font-medium">{i.patientName || '—'}</div><div className="truncate text-[13px] text-muted"><span className="font-mono">{i.invoiceNo}</span> · {fdate(i.date)}</div></div><div className="shrink-0 text-right"><div className="num text-[15px] font-semibold">{rs(i.totalPaise)}</div></div></div>
+              <div className="mt-1.5 flex items-center justify-between gap-2 text-[13px]"><PaymentBadge status={i.paymentStatus} />{i.balancePaise > 0 ? <span className="num font-medium text-bad">{rs(i.balancePaise)} due</span> : <span className="text-muted">Settled</span>}</div>
             </Link></li>))}</ul>
           <div className="hidden overflow-x-auto md:block"><table className="w-full min-w-[820px] text-left text-[13px]">
-            <thead><tr className="border-b border-line bg-sage/40 text-[12.5px] text-fg-2"><th className="px-4 py-2.5 font-semibold">Invoice</th><th className="px-3 py-2.5 font-semibold">Date</th><th className="px-3 py-2.5 font-semibold">Patient</th><th className="px-3 py-2.5 text-right font-semibold">Total</th><th className="px-3 py-2.5 text-right font-semibold">Paid</th><th className="px-3 py-2.5 text-right font-semibold">Balance</th><th className="px-3 py-2.5 font-semibold">Status</th></tr></thead>
+            <thead><tr className="border-b border-line bg-sage/40 text-[13px] text-fg-2"><th className="px-4 py-2.5 font-semibold">Invoice</th><th className="px-3 py-2.5 font-semibold">Date</th><th className="px-3 py-2.5 font-semibold">Patient</th><th className="px-3 py-2.5 text-right font-semibold">Total</th><th className="px-3 py-2.5 text-right font-semibold">Paid</th><th className="px-3 py-2.5 text-right font-semibold">Balance</th><th className="px-3 py-2.5 font-semibold">Status</th></tr></thead>
             <tbody>{list.data.map((i) => (
               <tr key={i.invoiceNo} onClick={() => nav(`/w/${ws.id}/invoices/${i.invoiceNo}`)} className="cursor-pointer border-b border-line/60 last:border-0 hover:bg-sage/30">
                 <td className="px-4 py-2.5 font-mono text-[12px]">{i.invoiceNo}</td><td className="whitespace-nowrap px-3 py-2.5">{fdate(i.date)}</td>
@@ -157,7 +157,7 @@ function Editor() {
           )}
           <div className="mt-5">
             <div className="label mb-0.5">Physiotherapy sessions</div>
-            <p className="mb-2 text-[12.5px] text-muted">Optional. Fill these to bill a treatment period by the day.</p>
+            <p className="mb-2 text-[13px] text-muted">Optional. Fill these to bill a treatment period by the day.</p>
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-[1fr_1fr_90px_130px]">
               <Field label="Start date" error={shown('sFrom')}><Input type="date" value={from} onChange={(e) => { setFrom(e.target.value); setTypedDays(null); }} aria-label="Session start date" /></Field>
               <Field label="End date" error={shown('sTo')}><Input type="date" value={to} min={from || undefined} onChange={(e) => { setTo(e.target.value); setTypedDays(null); }} aria-label="Session end date" /></Field>
@@ -165,7 +165,7 @@ function Editor() {
               <Field label="Per day cost (₹)" error={shown('sPrice')}><Input value={perDay} onChange={(e) => setPerDay(e.target.value)} inputMode="decimal" placeholder="0.00" /></Field>
             </div>
             {span > 0 && patient && (
-              <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[12.5px] text-fg-2">
+              <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px] text-fg-2">
                 <span>{span} calendar day{span === 1 ? '' : 's'} · {visitsQ.isLoading ? 'checking attendance…' : visitsQ.error ? 'attendance could not be read' : `${attended} marked attended`}</span>
                 {attended > 0 && days !== String(attended) && <Button variant="ghost" size="sm" onClick={() => setTypedDays(String(attended))}>Bill attended days ({attended})</Button>}
                 {typedDays !== null && typedDays !== String(span) && <Button variant="ghost" size="sm" onClick={() => setTypedDays(null)}>Bill all days ({span})</Button>}
@@ -174,7 +174,7 @@ function Editor() {
           </div>
           <div className="mt-5">
             <div className="label mb-1.5">{sessionOn ? 'Other services (optional)' : 'Services'}</div>
-            <div className="hidden grid-cols-[1fr_72px_120px_110px_32px] gap-2 px-0.5 pb-1 text-[12.5px] font-medium text-muted sm:grid"><span>Description</span><span>Qty</span><span>Unit price (₹)</span><span className="text-right">Amount</span><span /></div>
+            <div className="hidden grid-cols-[1fr_72px_120px_110px_32px] gap-2 px-0.5 pb-1 text-[13px] font-medium text-muted sm:grid"><span>Description</span><span>Qty</span><span>Unit price (₹)</span><span className="text-right">Amount</span><span /></div>
             <div className="space-y-2">
               {lines.map((l) => {
                 const qty = Number(l.qty); const price = parseRupees(l.price); const amt = qty >= 1 && price !== null ? qty * price : null;
@@ -189,12 +189,12 @@ function Editor() {
                 );
               })}
             </div>
-            {shown('lines') && <p className="mt-1 text-[12.5px] text-bad">{shown('lines')}</p>}
+            {shown('lines') && <p className="mt-1 text-[13px] text-bad">{shown('lines')}</p>}
             <Button variant="ghost" size="sm" className="mt-2" icon={<Plus className="h-4 w-4" />} disabled={lines.length >= (sessionOn ? 29 : 30)} onClick={() => setLines((x) => [...x, emptyLine(nextId.current++)])}>Add another service</Button>
           </div>
           <div className="mt-5 grid gap-3.5 sm:grid-cols-2">
             <Field label="Discount (₹)" error={shown('discount')}><Input value={discount} onChange={(e) => setDiscount(e.target.value)} inputMode="decimal" placeholder="0.00" /></Field>
-            {tax ? <label className="flex items-end gap-2 pb-2 text-sm"><input type="checkbox" checked={applyTax} onChange={(e) => setApplyTax(e.target.checked)} className="h-4 w-4 accent-[rgb(var(--blue))]" /> Add {tax.label} ({tax.ratePercent}%)</label> : <p className="self-end pb-2 text-[12.5px] text-muted">No tax is configured for this clinic, so none is added.</p>}
+            {tax ? <label className="flex items-end gap-2 pb-2 text-sm"><input type="checkbox" checked={applyTax} onChange={(e) => setApplyTax(e.target.checked)} className="h-4 w-4 accent-[rgb(var(--blue))]" /> Add {tax.label} ({tax.ratePercent}%)</label> : <p className="self-end pb-2 text-[13px] text-muted">No tax is configured for this clinic, so none is added.</p>}
             <Field label="Notes (printed on the invoice)" className="sm:col-span-2"><Textarea value={notes} onChange={(e) => setNotes(e.target.value)} rows={2} maxLength={1000} /></Field>
           </div>
         </Card>
@@ -246,7 +246,7 @@ function Detail({ no }: { no: string }) {
       <div className="grid gap-5 lg:grid-cols-[1fr_340px]">
         <Card className="overflow-hidden">
           {i.sessionFrom && <p className="border-b border-line px-4 py-3 text-[13px] text-fg-2"><b className="font-medium text-fg">Treatment period:</b> {fdate(i.sessionFrom)} to {fdate(i.sessionTo)}{i.lines[0] && <> · <b className="font-medium text-fg">Per day:</b> {rs(i.lines[0].unitPaise)}</>}</p>}
-          <table className="w-full text-[13px]"><thead><tr className="border-b border-line bg-sage/40 text-[12.5px] text-fg-2"><th className="px-4 py-2.5 text-left font-semibold">Service</th><th className="px-3 py-2.5 text-right font-semibold">Qty</th><th className="px-3 py-2.5 text-right font-semibold">Unit price</th><th className="px-4 py-2.5 text-right font-semibold">Amount</th></tr></thead>
+          <table className="w-full text-[13px]"><thead><tr className="border-b border-line bg-sage/40 text-[13px] text-fg-2"><th className="px-4 py-2.5 text-left font-semibold">Service</th><th className="px-3 py-2.5 text-right font-semibold">Qty</th><th className="px-3 py-2.5 text-right font-semibold">Unit price</th><th className="px-4 py-2.5 text-right font-semibold">Amount</th></tr></thead>
             <tbody>{i.lines.map((l) => <tr key={l.lineNo} className="border-b border-line/60"><td className="px-4 py-2.5">{l.description}</td><td className="num px-3 py-2.5 text-right">{l.qty}</td><td className="num px-3 py-2.5 text-right">{rs(l.unitPaise)}</td><td className="num px-4 py-2.5 text-right">{rs(l.totalPaise)}</td></tr>)}</tbody></table>
           {i.notes && <p className="border-t border-line px-4 py-3 text-[13px] text-fg-2"><b className="font-medium text-fg">Notes:</b> {i.notes}</p>}
         </Card>
@@ -263,8 +263,8 @@ function Detail({ no }: { no: string }) {
           <Card><CardHeader title="Payments" />
             <div className="px-5 py-3">{i.payments.length ? <ul className="divide-y divide-line/60 text-[13px]">{i.payments.map((p) => (
               <li key={p.paymentId} className={cn('flex items-start justify-between gap-2 py-2', p.voided && 'text-muted')}>
-                <div><div className={cn(p.voided && 'line-through')}>{fdate(p.paidOn)} · {p.method}{p.reference ? ` · ${p.reference}` : ''}</div><div className="text-[11.5px] text-muted">{p.paymentId} · by {p.createdBy}{p.voided ? ` · voided: ${p.voidReason}` : ''}</div></div>
-                <div className="text-right"><div className={cn('num', p.voided && 'line-through')}>{rs(p.amountPaise)}</div>{isAdmin && !p.voided && i.status === 'issued' && <button className="text-[11.5px] text-muted underline hover:text-bad" onClick={() => setVoid({ kind: 'payment', id: p.paymentId })}>Void</button>}</div>
+                <div><div className={cn(p.voided && 'line-through')}>{fdate(p.paidOn)} · {p.method}{p.reference ? ` · ${p.reference}` : ''}</div><div className="text-[12px] text-muted">{p.paymentId} · by {p.createdBy}{p.voided ? ` · voided: ${p.voidReason}` : ''}</div></div>
+                <div className="text-right"><div className={cn('num', p.voided && 'line-through')}>{rs(p.amountPaise)}</div>{isAdmin && !p.voided && i.status === 'issued' && <button className="text-[12px] text-muted underline hover:text-bad" onClick={() => setVoid({ kind: 'payment', id: p.paymentId })}>Void</button>}</div>
               </li>))}</ul> : <p className="text-sm text-fg-2">No payments recorded.</p>}</div></Card>
           {isAdmin && i.status === 'issued' && <Button variant="danger" className="w-full" onClick={() => setVoid({ kind: 'invoice', id: i.invoiceNo })}>Void this invoice</Button>}
           {i.status === 'void' && <p className="rounded-lg border border-line bg-surface-2 px-3 py-2 text-[13px]">Voided: {i.voidReason}</p>}

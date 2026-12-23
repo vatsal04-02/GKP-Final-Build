@@ -52,8 +52,8 @@ function AddWorkspace({ open, onClose }: { open: boolean; onClose: () => void })
           <h2 className="font-display text-lg font-semibold">Add workspace</h2>
           <p className="mt-1 text-[13px] text-fg-2">A separate workspace with its own empty data: its own records and settings. Nothing is shared with your other workspaces.</p>
         </div>
-        <label className="block"><span className="mb-1.5 block text-[12.5px] text-fg-2">Workspace name</span><Input autoFocus value={name} onChange={(e) => setName(e.target.value)} maxLength={80} placeholder="e.g. Branch 2" aria-invalid={!!err} /></label>
-        {err && <p className="text-[12.5px] text-bad" role="alert">{err}</p>}
+        <label className="block"><span className="mb-1.5 block text-[13px] text-fg-2">Workspace name</span><Input autoFocus value={name} onChange={(e) => setName(e.target.value)} maxLength={80} placeholder="e.g. Branch 2" aria-invalid={!!err} /></label>
+        {err && <p className="text-[13px] text-bad" role="alert">{err}</p>}
         <div className="modal-actions flex justify-end gap-2"><Button type="button" variant="ghost" onClick={onClose} disabled={busy}>Cancel</Button><Button type="submit" variant="primary" loading={busy}>Create workspace</Button></div>
       </form>
     </Modal>
@@ -91,8 +91,8 @@ function RemoveWorkspace({ target, currentId, mainId, onClose }: { target: { id:
           <h2 className="font-display text-lg font-semibold">Delete “{target.name}”?</h2>
           <p className="mt-1 text-[13px] text-fg-2">It disappears from FLOW HQ for everyone. Its data is kept safely and is not erased, so an administrator can bring it back.</p>
         </div>
-        <label className="block"><span className="mb-1.5 block text-[12.5px] text-fg-2">Type <b className="font-medium text-fg">{target.name}</b> to confirm</span><Input autoFocus value={typed} onChange={(e) => setTyped(e.target.value)} /></label>
-        {err && <p className="text-[12.5px] text-bad" role="alert">{err}</p>}
+        <label className="block"><span className="mb-1.5 block text-[13px] text-fg-2">Type <b className="font-medium text-fg">{target.name}</b> to confirm</span><Input autoFocus value={typed} onChange={(e) => setTyped(e.target.value)} /></label>
+        {err && <p className="text-[13px] text-bad" role="alert">{err}</p>}
         <div className="modal-actions flex justify-end gap-2"><Button type="button" variant="ghost" onClick={onClose} disabled={busy}>Cancel</Button><Button type="submit" variant="danger" loading={busy} disabled={!match}>Delete workspace</Button></div>
       </form>
     </Modal>
@@ -196,7 +196,7 @@ function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
         return (
           <div key={grp.key} className="mt-2">
             <button type="button" onClick={() => g.toggle(grp.key)} aria-expanded={open} aria-controls={`nav-${grp.key}`}
-              className="flex w-full items-center justify-between rounded-md px-2.5 py-1 text-[11.5px] font-semibold text-side-muted transition-colors hover:text-white">
+              className="flex w-full items-center justify-between rounded-md px-3 py-1 text-[12px] font-semibold text-side-muted transition-colors hover:text-white">
               <span>{grp.label}</span><ChevronDown className={cn('h-3.5 w-3.5 transition-transform duration-150', !open && '-rotate-90')} />
             </button>
             {open && <ul id={`nav-${grp.key}`} className="mt-0.5 space-y-0.5">{mods.map(item)}</ul>}
@@ -212,11 +212,11 @@ function NavItem({ to, label, iconName, end, onNavigate, shortcut }: { to: strin
   return (
     <li>
       <NavLink to={to} end={end} onClick={onNavigate} title={shortcut ? `${label} (${shortcut})` : label}
-        className={({ isActive }) => cn('group relative flex h-10 items-center gap-3 rounded-xl px-3 text-[13.5px] font-medium transition-all duration-150',
-          isActive ? 'bg-white/[0.14] text-white shadow-[inset_0_0_0_1px_rgb(255_255_255/0.10),0_6px_16px_-8px_rgb(0_0_0/0.5)]' : 'text-side-fg/80 hover:bg-white/[0.07] hover:text-white')}>
+        className={({ isActive }) => cn('group relative flex h-10 items-center gap-3 rounded-[10px] px-3 text-[14px] font-medium transition-colors duration-150',
+          isActive ? 'bg-white/[0.12] font-semibold text-white' : 'text-side-fg/80 hover:bg-white/[0.06] hover:text-white')}>
         {({ isActive }) => (<>
-          {isActive && <span className="fhq-bar-in absolute -left-3 top-2.5 h-5 w-[3px] rounded-r bg-accent shadow-[0_0_10px_rgb(var(--accent)/0.7)]" />}
-          <Icon className={cn('h-[18px] w-[18px] transition-[color,transform] duration-200 group-hover:translate-x-0.5', isActive ? 'text-white' : 'text-side-muted group-hover:text-white')} />
+          {isActive && <span className="fhq-bar-in absolute -left-3 top-2.5 h-5 w-[3px] rounded-r bg-accent" />}
+          <Icon className={cn('h-[18px] w-[18px] shrink-0 transition-colors duration-150', isActive ? 'text-white' : 'text-side-muted group-hover:text-white')} />
           <span className="truncate">{label}</span>
         </>)}
       </NavLink>
@@ -302,7 +302,7 @@ function MoreSheet({ open, onClose, tabs, onSearch, onSignOut }: { open: boolean
                 <li key={w.id}>
                   <button type="button" className={cn(row, 'h-[56px]')} onClick={() => { onClose(); try { localStorage.setItem('fhq-ws', w.id); } catch { /* ignore */ } nav(`/w/${w.id}`); }}>
                     <Avatar text={w.initials} src={w.logoUrl} size={32} tone={w.id === ws.id ? 'blue' : 'neutral'} />
-                    <span className="min-w-0 flex-1"><span className="block truncate">{w.name}</span><span className="block truncate text-[12.5px] font-normal text-muted">{w.protected ? 'Main workspace' : industryLabel(w.industry)}</span></span>
+                    <span className="min-w-0 flex-1"><span className="block truncate">{w.name}</span><span className="block truncate text-[13px] font-normal text-muted">{w.protected ? 'Main workspace' : industryLabel(w.industry)}</span></span>
                     {w.id === ws.id && <Check className="h-4 w-4 shrink-0 text-blue-bright" />}
                   </button>
                 </li>
@@ -380,24 +380,24 @@ export function Shell({ children }: { children: ReactNode }) {
               : <Logo compact />}
             <div className="ml-auto flex items-center gap-1">
               <button type="button" onClick={() => setPalette(true)} aria-label="Search" className="press flex h-11 w-11 items-center justify-center rounded-full text-fg hover:bg-surface"><Search className="h-5 w-5" /></button>
-              <button type="button" onClick={() => setMore(true)} aria-label="Account and menu" className="press -mr-1 flex h-11 w-11 items-center justify-center rounded-full"><span className="flex h-8 w-8 items-center justify-center rounded-full bg-blue text-[12.5px] font-semibold text-white">{initials(me.user.name)}</span></button>
+              <button type="button" onClick={() => setMore(true)} aria-label="Account and menu" className="press -mr-1 flex h-11 w-11 items-center justify-center rounded-full"><span className="flex h-8 w-8 items-center justify-center rounded-full bg-blue text-[13px] font-semibold text-white">{initials(me.user.name)}</span></button>
             </div>
           </div>
         </header>
         <header className="sticky top-0 z-20 hidden h-14 shrink-0 items-center gap-3 border-b border-line bg-bg/80 px-6 backdrop-blur-xl lg:flex print:hidden">
-          <button onClick={() => setPalette(true)} aria-label="Search and commands" className="group flex h-9 min-w-0 max-w-md flex-1 items-center gap-2.5 rounded-lg border border-line bg-surface/70 px-3 text-left text-[13px] text-muted transition-colors hover:border-line-2 hover:text-fg-2">
+          <button onClick={() => setPalette(true)} aria-label="Search and commands" className="group flex h-9 min-w-0 max-w-md flex-1 items-center gap-2.5 rounded-lg border border-line bg-surface px-3 text-left text-[13px] text-muted shadow-control transition-colors hover:border-line-2 hover:text-fg-2">
             <Search className="h-4 w-4" />
             <span className="flex-1 truncate">{tt('Search {contact.plural|lower}, conversations, pages…')}</span>
             <span className="hidden items-center gap-1 sm:flex"><Kbd>⌘</Kbd><Kbd>K</Kbd></span>
           </button>
           <div className="ml-auto flex shrink-0 items-center gap-1 sm:gap-2">
             {ws.demo && <Badge tone="blue" className="hidden sm:inline-flex">Demo data</Badge>}
-            <div className="hidden items-center gap-2 border-l border-line pl-3 sm:flex">
+            <div className="mr-1 hidden items-center gap-2 border-l border-line pl-3 sm:flex">
               <Avatar text={initials(me.user.name)} size={28} />
               <div className="leading-tight"><div className="text-[13px] font-medium">{me.user.name}</div><div className="text-[12px] capitalize text-muted">{me.user.role}</div></div>
             </div>
-            <button onClick={() => setEverywhere(true)} className="rounded-lg p-2 text-fg-2 transition-colors hover:bg-surface hover:text-fg" aria-label="Sign out of all devices" title="Sign out of all devices"><MonitorSmartphone className="h-[18px] w-[18px]" /></button>
-            <button onClick={signOut} className="rounded-lg p-2 text-fg-2 transition-colors hover:bg-surface hover:text-fg" aria-label="Sign out" title="Sign out"><LogOut className="h-[18px] w-[18px]" /></button>
+            <button onClick={() => setEverywhere(true)} className="flex h-9 w-9 items-center justify-center rounded-lg text-fg-2 transition-colors hover:bg-bg-2/70 hover:text-fg" aria-label="Sign out of all devices" title="Sign out of all devices"><MonitorSmartphone className="h-[18px] w-[18px]" /></button>
+            <button onClick={signOut} className="flex h-9 w-9 items-center justify-center rounded-lg text-fg-2 transition-colors hover:bg-bg-2/70 hover:text-fg" aria-label="Sign out" title="Sign out"><LogOut className="h-[18px] w-[18px]" /></button>
           </div>
         </header>
         <main onScroll={(e) => { const s = e.currentTarget.scrollTop > 6; if (s !== scrolled) setScrolled(s); }} className="relative z-10 min-h-0 flex-1 overflow-y-auto overscroll-y-contain pb-[calc(var(--tabbar-h)+max(0.625rem,env(safe-area-inset-bottom)))] transition-[padding] duration-300 lg:pb-0 print:overflow-visible print:pb-0">{children}</main>
@@ -428,7 +428,7 @@ export function Page({ title, subtitle, actions, children, wide, className, comp
   return (
     <div className={cn('mx-auto w-full px-4 pb-8 pt-4 md:px-8 md:pb-12 md:pt-6', wide ? 'max-w-[1680px]' : 'max-w-[1400px]', className)}>
       <div className={cn('mb-4 flex justify-between gap-x-4 gap-y-3 md:mb-6', compactActions ? 'items-start md:flex-wrap md:items-end' : 'flex-wrap items-end')}>
-        <div className="min-w-0"><h1 className="text-[28px] font-bold leading-[1.1] tracking-[-0.025em] md:text-[26px] md:font-semibold md:tracking-tight">{title}</h1>{subtitle && <p className="mt-1.5 text-[14.5px] text-fg-2 md:mt-1 md:text-sm">{subtitle}</p>}</div>
+        <div className="min-w-0"><h1 className="text-[28px] font-bold leading-[1.1] tracking-[-0.025em] md:text-[26px] md:font-semibold md:tracking-tight">{title}</h1>{subtitle && <p className="mt-1.5 text-[15px] text-fg-2 md:mt-1 md:text-sm">{subtitle}</p>}</div>
         {actions && <div className={cn('flex items-center gap-2 md:w-auto', compactActions ? 'shrink-0 pt-0.5 md:pt-0' : 'w-full flex-wrap')}>{actions}</div>}
       </div>
       {children}

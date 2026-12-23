@@ -21,8 +21,8 @@ export function QuickActions({ base }: { base: string }) {
       {items.map((i) => {
         const main = i.module === 'prescriptions'; const wide = main && items.length % 2 === 1;
         return (
-          <Link key={i.label} to={i.to} className={cn('press flex min-h-[52px] items-center gap-2.5 rounded-2xl border px-3.5 text-[13.5px] font-semibold leading-tight transition-colors lg:min-h-[40px] lg:rounded-xl lg:text-[13px]',
-            main ? 'btn-primary border-transparent text-white hover:brightness-110' : 'border-line bg-surface text-fg hover:border-line-2 hover:bg-surface-2', wide && 'col-span-2')}>
+          <Link key={i.label} to={i.to} className={cn('press flex min-h-[52px] items-center gap-2.5 rounded-2xl border px-3.5 text-[14px] font-semibold leading-tight transition-colors lg:min-h-[40px] lg:rounded-xl lg:text-[13px]',
+            main ? 'btn-primary border-transparent text-white' : 'border-line-2 bg-surface text-fg shadow-control hover:border-fg/25 hover:bg-surface-2', wide && 'col-span-2')}>
             <span className={cn('shrink-0', !main && 'text-blue-bright')}>{i.icon}</span>{i.label}
           </Link>
         );

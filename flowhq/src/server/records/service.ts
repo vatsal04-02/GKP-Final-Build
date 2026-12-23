@@ -630,12 +630,14 @@ export class RecordsService {
     const all = (await this.rows(STAFF_ATT)).map((r) => this.toStaff(r)).filter((x): x is NonNullable<typeof x> => !!x && x.date >= a && x.date <= b);
     const people = new Map<string, string>(team.map((p) => [p.key, p.name]));
     for (const x of all) if (!people.has(x.key)) people.set(x.key, x.name || x.key);
+    const days = Array.from({ length: last }, (_, i) => `${m}-${pad(i + 1, 2)}`);
     const rows = [...people.entries()].filter(([k]) => !onlyKey || k === onlyKey).map(([key, name]) => {
       const mine = all.filter((x) => x.key === key);
       const count = (st: StaffStatus) => mine.filter((x) => x.mark.status === st).length;
-      return { key, name, present: count('Present'), halfDay: count('Half day'), absent: count('Absent'), leave: count('Leave') };
+      const cells = Object.fromEntries(days.map((d) => [d, mine.find((x) => x.date === d)?.mark ?? null])) as Record<string, StaffMark | null>;
+      return { key, name, present: count('Present'), halfDay: count('Half day'), absent: count('Absent'), leave: count('Leave'), cells };
     });
-    return { month: m, rows };
+    return { month: m, days, today: this.today(), rows };
   }
 
   // Set (or clear, with status null) one person's mark for one day. A note left out keeps its saved value.

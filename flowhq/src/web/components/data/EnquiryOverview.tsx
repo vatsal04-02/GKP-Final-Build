@@ -50,7 +50,7 @@ export function EnquiryOverview({ d, days }: { d: Dashboard | undefined; days: s
             {tiles.map((t) => (
               <li key={t.key}>
                 <Link to={t.to} title={'hint' in t ? t.hint : undefined} className="block rounded-lg px-2 py-1.5 -mx-2 transition-colors hover:bg-surface-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-bright">
-                  <span className="text-[12.5px] font-medium text-fg-2">{t.label}</span>
+                  <span className="text-[13px] font-medium text-fg-2">{t.label}</span>
                   <span className={cn('num mt-1.5 block font-semibold leading-none text-fg', t.value === 'Not available' ? 'text-[13px] text-muted' : 'text-[24px]', t.tone)}>{t.value}</span>
                 </Link>
               </li>

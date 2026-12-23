@@ -29,8 +29,8 @@ export function DoctorScope({ doc, className }: { doc: DoctorFilterState; classN
   if (!doc.show && !doc.own) return null;
   return (
     <div className={cn('min-w-0 flex-col gap-1.5 sm:flex-row sm:flex-wrap sm:items-center sm:gap-2.5', className)}>
-      {doc.own ? <span className="text-[12.5px] text-fg-2">Showing <b className="font-medium text-fg">{doc.own}</b>'s own prescriptions and dues. Patients and attendance are shared.</span>
-        : <><span className="text-[12.5px] text-fg-2">Prescriptions and dues for</span><DoctorFilter f={doc} /></>}
+      {doc.own ? <span className="text-[13px] text-fg-2">Showing <b className="font-medium text-fg">{doc.own}</b>'s own prescriptions and dues. Patients and attendance are shared.</span>
+        : <><span className="text-[13px] text-fg-2">Prescriptions and dues for</span><DoctorFilter f={doc} /></>}
     </div>
   );
 }
@@ -95,12 +95,12 @@ function Stat({ spec, tile, d, vs, range, state, to, lead }: { spec: TileSpec; t
   const empty = lead && tile.value === 0;
   const body = (
     <>
-      <span className="flex items-center justify-between gap-2 text-[12.5px] font-medium text-fg-2">
+      <span className="flex items-center justify-between gap-2 text-[13px] font-medium text-fg-2">
         {spec.label}
         {to && <ArrowRight aria-hidden="true" className="h-3.5 w-3.5 shrink-0 text-muted transition-transform duration-200 group-hover:translate-x-0.5 group-hover:text-blue-bright" />}
       </span>
       <span className={cn('mt-1.5 flex items-end justify-between gap-2', lead ? 'min-h-[32px]' : 'min-h-[24px]')}>
-        {note ? <span className="text-[13.5px] font-medium leading-tight text-muted">{note}</span> : empty ? (
+        {note ? <span className="text-[14px] font-medium leading-tight text-muted">{note}</span> : empty ? (
           <span className={cn('flex items-center gap-1.5 text-[14px] font-medium leading-tight', spec.emptyTone === 'ok' ? TEXT.ok : 'text-muted')}>{spec.emptyTone === 'ok' && <CheckCircle2 className="h-4 w-4" />}{spec.empty}</span>
         ) : (
           <span className={cn('num-display min-w-0 break-words leading-none', lead ? 'text-[28px] lg:text-[32px]' : 'text-[20px]', status ? TEXT[status] : 'text-fg')}><Count value={tile.value} format={fmt} /></span>
@@ -127,7 +127,7 @@ function MoneyCard({ d, state, range, base, has }: { d: DoctorSummary; state: Mo
     const note = moneyNote(v, state);
     return (
       <div className="min-w-0">
-        <div className="text-[12.5px] font-medium text-fg-2">{label}</div>
+        <div className="text-[13px] font-medium text-fg-2">{label}</div>
         {note ? <div className="mt-1 text-[14px] font-medium text-muted">{note}</div> : <div className={cn('num-display mt-1 break-words text-[26px] leading-tight', tone ? TEXT[tone] : 'text-fg')}>{homeRs(v)}</div>}
         <div className="mt-0.5 text-[12px] text-muted">{hint}</div>
       </div>
@@ -144,12 +144,12 @@ function MoneyCard({ d, state, range, base, has }: { d: DoctorSummary; state: Mo
       <div className="border-t border-line px-4 pb-3 pt-3 sm:px-5">
         {d.owing.length ? (
           <>
-            <h4 className="text-[12.5px] font-medium text-fg-2">Largest balances first</h4>
+            <h4 className="text-[13px] font-medium text-fg-2">Largest balances first</h4>
             <ul className="mt-1 divide-y divide-line">
               {d.owing.map((o) => (
                 <li key={o.patientId} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 py-2.5">
-                  <Link to={`${base}/patients/${o.patientId}`} className="min-w-0 flex-1 break-words text-[13.5px] font-medium hover:text-blue-bright">{o.name}</Link>
-                  <span className={cn('num shrink-0 text-[13.5px] font-semibold', TEXT.warn)}>{homeRs(o.outstandingPaise)}</span>
+                  <Link to={`${base}/patients/${o.patientId}`} className="min-w-0 flex-1 break-words text-[14px] font-medium hover:text-blue-bright">{o.name}</Link>
+                  <span className={cn('num shrink-0 text-[14px] font-semibold', TEXT.warn)}>{homeRs(o.outstandingPaise)}</span>
                 </li>
               ))}
             </ul>
@@ -186,7 +186,7 @@ export function TodayLine({ days, doc }: { days: string; doc: DoctorFilterState 
     const note = moneyNote(d.collectedTodayPaise, state);
     if (note !== 'Not confirmed yet') parts.push(<Link to={`${base}/invoices`} className={a}>{note ? note.toLowerCase() : <><span className="num">{homeRs(d.collectedTodayPaise)}</span> collected today</>}</Link>);
   }
-  return <span className="mt-1 block min-h-[1.5em] text-fg">{parts.map((p, i) => <Fragment key={i}>{i > 0 && <span className="text-muted"> · </span>}<span className="inline-block">{p}</span></Fragment>)}</span>;
+  return <span className="mt-1 block min-h-[1.5em] text-fg">{parts.map((p, i) => <Fragment key={i}>{i > 0 && ' '}<span className="inline-block">{p}{i < parts.length - 1 && <span className="text-muted"> ·</span>}</span></Fragment>)}</span>;
 }
 
 // The period's numbers, and whether a money zero is a real zero (same endpoint and doctor scope as the Invoices page).
@@ -281,7 +281,7 @@ export function DoctorOverview({ days, doc, rangeControl }: { days: string; doc:
                   {d.recentPrescriptions.map((r) => (
                     <li key={r.rxId} className="flex flex-wrap items-start gap-x-3 gap-y-1 py-2.5">
                       <div className="min-w-[10rem] flex-1">
-                        <Link to={`${base}/prescriptions/${r.rxId}`} className="block break-words text-[13.5px] font-medium leading-snug hover:text-blue-bright">{r.patientName || r.patientId}</Link>
+                        <Link to={`${base}/prescriptions/${r.rxId}`} className="block break-words text-[14px] font-medium leading-snug hover:text-blue-bright">{r.patientName || r.patientId}</Link>
                         <p className="mt-0.5 break-words text-[12px] text-fg-2">{r.diagnosis || 'No diagnosis entered'}</p>
                       </div>
                       <span className="num shrink-0 text-[12px] text-muted">{fdate(r.rxDate)}</span>
@@ -307,8 +307,8 @@ export function DoctorOverview({ days, doc, rangeControl }: { days: string; doc:
                 <ul className="divide-y divide-line">
                   {d.todaysVisits.map((v) => (
                     <li key={v.patientId} className="flex items-center justify-between gap-3 py-2.5">
-                      <Link to={`${base}/patients/${v.patientId}`} className="min-w-0 flex-1 break-words text-[13.5px] font-medium hover:text-blue-bright">{v.name}</Link>
-                      <span className={cn('shrink-0 rounded-md border px-1.5 text-[11.5px] font-medium leading-[20px]', v.status === 'Attended' ? CHIP.ok : CHIP.bad)}>{v.status}</span>
+                      <Link to={`${base}/patients/${v.patientId}`} className="min-w-0 flex-1 break-words text-[14px] font-medium hover:text-blue-bright">{v.name}</Link>
+                      <span className={cn('shrink-0 rounded-md border px-1.5 text-[12px] font-medium leading-[20px]', v.status === 'Attended' ? CHIP.ok : CHIP.bad)}>{v.status}</span>
                     </li>
                   ))}
                 </ul>
@@ -326,7 +326,7 @@ export function DoctorOverview({ days, doc, rangeControl }: { days: string; doc:
               <ul className="divide-y divide-line sm:hidden">
                 {d.byDoctor.map((r) => (
                   <li key={r.name} className="py-2.5">
-                    <div className="flex items-center gap-2.5 text-[13.5px] font-medium"><Avatar text={r.name.startsWith('Other') ? 'FD' : initials(r.name.replace(/^Dr\.?\s+/i, ''))} size={24} tone={r.name.startsWith('Other') ? 'neutral' : 'blue'} /><span className="min-w-0 break-words">{r.name}</span></div>
+                    <div className="flex items-center gap-2.5 text-[14px] font-medium"><Avatar text={r.name.startsWith('Other') ? 'FD' : initials(r.name.replace(/^Dr\.?\s+/i, ''))} size={24} tone={r.name.startsWith('Other') ? 'neutral' : 'blue'} /><span className="min-w-0 break-words">{r.name}</span></div>
                     <dl className="mt-1.5 grid grid-cols-3 gap-2 pl-[34px] text-[12px]">
                       <div><dt className="text-muted">Dues</dt><dd className={cn('num font-medium', r.outstandingPaise > 0 && TEXT.warn)}>{homeRs(r.outstandingPaise)}</dd></div>
                       <div><dt className="text-muted">Collected</dt><dd className="num font-medium">{homeRs(r.collectedPaise)}</dd></div>
@@ -334,11 +334,11 @@ export function DoctorOverview({ days, doc, rangeControl }: { days: string; doc:
                     </dl>
                   </li>
                 ))}
-                <li className="py-2.5 text-[12.5px] font-semibold">All doctors: {homeRs(d.byDoctor.reduce((t, r) => t + r.outstandingPaise, 0))} due · {homeRs(d.byDoctor.reduce((t, r) => t + r.collectedPaise, 0))} collected · {d.byDoctor.reduce((t, r) => t + r.prescriptions, 0)} prescriptions</li>
+                <li className="py-2.5 text-[13px] font-semibold">All doctors: {homeRs(d.byDoctor.reduce((t, r) => t + r.outstandingPaise, 0))} due · {homeRs(d.byDoctor.reduce((t, r) => t + r.collectedPaise, 0))} collected · {d.byDoctor.reduce((t, r) => t + r.prescriptions, 0)} prescriptions</li>
               </ul>
               <div className="hidden overflow-x-auto sm:block">
                 <table className="w-full text-[13px]">
-                  <thead><tr className="text-left text-[12.5px] text-muted"><th className="py-2 pr-3 font-medium">Doctor</th><th className="px-3 py-2 text-right font-medium">Dues</th><th className="px-3 py-2 text-right font-medium">Collected</th><th className="py-2 pl-3 text-right font-medium">Prescriptions</th></tr></thead>
+                  <thead><tr className="text-left text-[13px] text-muted"><th className="py-2 pr-3 font-medium">Doctor</th><th className="px-3 py-2 text-right font-medium">Dues</th><th className="px-3 py-2 text-right font-medium">Collected</th><th className="py-2 pl-3 text-right font-medium">Prescriptions</th></tr></thead>
                   <tbody className="divide-y divide-line">
                     {d.byDoctor.map((r) => (
                       <tr key={r.name}>

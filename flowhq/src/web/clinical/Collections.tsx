@@ -46,13 +46,13 @@ export default function Collections() {
             <div className="border-b border-line px-4 py-3.5"><div className="num-display text-[30px] leading-none">{rs(d.totalPaise)}</div><div className="label mt-1.5">Net collected in {monthName(month)} · {d.rows.length} payment{d.rows.length === 1 ? '' : 's'}</div></div>
             <ul className="divide-y divide-line/60" aria-label="Collected per doctor">{d.doctors.map((x) => (
               <li key={x.name} className="flex items-start justify-between gap-3 px-4 py-3">
-                <div className="min-w-0"><div className="font-medium">{x.name}</div><div className="text-[12.5px] text-muted">{x.count ? Object.entries(x.byMethod).map(([m, p]) => `${m} ${rs(p)}`).join(' · ') : 'Nothing received'}</div></div>
+                <div className="min-w-0"><div className="font-medium">{x.name}</div><div className="text-[13px] text-muted">{x.count ? Object.entries(x.byMethod).map(([m, p]) => `${m} ${rs(p)}`).join(' · ') : 'Nothing received'}</div></div>
                 <div className="num shrink-0 font-semibold">{rs(x.amountPaise)}</div>
               </li>))}</ul>
           </Card>
           {qrOn && <Card>
             <CardHeader title="Appointment payments by UPI QR" subtitle="From Payment Management, by the QR the money went into. Shown separately and not added to the total above." />
-            <div className="px-5 py-3 text-[13.5px]">{qr.isLoading ? 'Loading…' : qr.error ? <ErrorState error={qr.error} retry={() => qr.refetch()} /> : !q?.doctors.length ? <span className="text-fg-2">None marked paid this month.</span> : (
+            <div className="px-5 py-3 text-[14px]">{qr.isLoading ? 'Loading…' : qr.error ? <ErrorState error={qr.error} retry={() => qr.refetch()} /> : !q?.doctors.length ? <span className="text-fg-2">None marked paid this month.</span> : (
               <ul className="divide-y divide-line/60">{q.doctors.map((x) => <li key={x.name} className="flex justify-between gap-3 py-2"><span>{x.name} <span className="text-muted">· {x.count}</span></span><span className="num font-medium">{rs(x.amountPaise)}</span></li>)}</ul>)}</div>
           </Card>}
           <Card className="overflow-hidden">
@@ -60,10 +60,10 @@ export default function Collections() {
               <>
                 <ul className="divide-y divide-line/60 md:hidden" aria-label="Payments received">{d.rows.map((r) => (
                   <li key={r.paymentId}><Link to={`/w/${ws.id}/invoices/${r.invoiceNo}`} className="row-tap flex items-start justify-between gap-3 px-4 py-3">
-                    <div className="min-w-0"><div className="truncate text-[14.5px] font-medium">{r.patientName || r.patientId}</div><div className="truncate text-[12.5px] text-muted">{fdate(r.paidOn)} · {r.method} · {r.doctor}</div></div><div className="num shrink-0 font-semibold">{rs(r.amountPaise)}</div>
+                    <div className="min-w-0"><div className="truncate text-[15px] font-medium">{r.patientName || r.patientId}</div><div className="truncate text-[13px] text-muted">{fdate(r.paidOn)} · {r.method} · {r.doctor}</div></div><div className="num shrink-0 font-semibold">{rs(r.amountPaise)}</div>
                   </Link></li>))}</ul>
                 <div className="hidden overflow-x-auto md:block"><table className="w-full min-w-[760px] text-left text-[13px]">
-                  <thead><tr className="border-b border-line bg-sage/40 text-[12.5px] text-fg-2">{['Date', 'Invoice', 'Patient', 'Doctor', 'Method'].map((h) => <th key={h} className="px-3 py-2.5 font-semibold first:pl-4">{h}</th>)}<th className="px-4 py-2.5 text-right font-semibold">Amount</th></tr></thead>
+                  <thead><tr className="border-b border-line bg-sage/40 text-[13px] text-fg-2">{['Date', 'Invoice', 'Patient', 'Doctor', 'Method'].map((h) => <th key={h} className="px-3 py-2.5 font-semibold first:pl-4">{h}</th>)}<th className="px-4 py-2.5 text-right font-semibold">Amount</th></tr></thead>
                   <tbody>{d.rows.map((r) => <tr key={r.paymentId} className="border-b border-line/60 last:border-0"><td className="whitespace-nowrap py-2.5 pl-4 pr-3">{fdate(r.paidOn)}</td><td className="px-3 py-2.5 font-mono text-[12px]"><Link className="underline" to={`/w/${ws.id}/invoices/${r.invoiceNo}`}>{r.invoiceNo}</Link></td><td className="px-3 py-2.5">{r.patientName || r.patientId}</td><td className="px-3 py-2.5">{r.doctor}</td><td className="px-3 py-2.5">{r.method}{r.reference ? ` · ${r.reference}` : ''}</td><td className="num px-4 py-2.5 text-right">{rs(r.amountPaise)}</td></tr>)}</tbody>
                 </table></div>
               </>

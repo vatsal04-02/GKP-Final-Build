@@ -71,13 +71,13 @@ export function FollowUpList({ d, base, hasPatients, className }: { d: DoctorSum
                 <li key={f.patientId} className="py-3 sm:py-2.5">
                   <div className="flex items-center gap-x-3 gap-y-2.5 sm:flex-wrap sm:items-start">
                     <div className="min-w-0 flex-1 sm:min-w-[10rem]">
-                      <Link to={`${base}/patients/${f.patientId}`} className="block break-words text-[13.5px] font-medium leading-snug hover:text-blue-bright">{f.name}</Link>
+                      <Link to={`${base}/patients/${f.patientId}`} className="block break-words text-[14px] font-medium leading-snug hover:text-blue-bright">{f.name}</Link>
                       <p className="mt-0.5 break-words text-[12px] text-fg-2">{f.complaint || 'No complaint recorded'}</p>
                       <div className="mt-1.5 sm:hidden">{badge}</div>
                     </div>
                     <div className="flex shrink-0 flex-wrap items-center gap-1.5 max-sm:hidden">
                       {badge}
-                      <span className="num text-[11.5px] text-muted max-sm:hidden" title="Follow-up date">{fdate(f.followUpOn)}</span>
+                      <span className="num text-[12px] text-muted max-sm:hidden" title="Follow-up date">{fdate(f.followUpOn)}</span>
                     </div>
                     <div className="flex shrink-0 items-center gap-2 sm:gap-1.5">
                       <WhatsAppButton size="sm" phone={f.phone} name={f.name} message={(clinic) => followUpMessage({ name: f.name, clinic, followUpOn: f.followUpOn, today: d.today })} />

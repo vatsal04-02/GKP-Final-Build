@@ -14,7 +14,7 @@
   --field: 255 255 255;    /* inputs: white on the cream page */
   --elevated: 255 255 255;
   --line: 229 224 213;     /* #E5E0D5 */
-  --line-2: 211 203 186;
+  --line-2: 216 210 198;   /* #D8D2C6 control borders: neutral, not brown */
   --fg: 38 52 49;          /* #263431 */
   --fg-2: 95 106 101;      /* #5F6A65 (darker than #78817C so it passes AA on cream) */
   --muted: 102 113 108;    /* #66716C */
@@ -23,17 +23,19 @@
   --blue-soft: 13 64 56;
   --accent: 244 81 11;     /* #F4510B orange: highlights */
   --accent-strong: 201 63 8; /* #C93F08 orange for button fills (white text = 5.0:1) */
+  --accent-hover: 176 55 6;  /* #B03706 pressed / hovered orange: deeper, never lighter */
   --sage: 220 233 226;     /* #DCE9E2 */
   /* Sidebar: deep forest green panel with a soft glow at the top */
   --side-1: 17 74 64;      /* #114A40 */
   --side-2: 8 48 41;       /* #083029 */
   --side-fg: 226 238 232;  /* menu text */
   --side-muted: 134 170 158;
-  --ok: 22 133 74;
-  --warn: 180 105 6;
+  --ok: 18 112 63;         /* #12703F: 5.1:1 on its own tint */
+  --warn: 154 90 5;        /* #9A5A05: 4.5:1 on its own tint (was 3.5:1) */
   --bad: 200 38 38;
   /* Shadows are deliberately quiet: a hairline border does the separating, the shadow only lifts overlays. */
-  --shadow-card: 0 1px 2px rgb(38 52 49 / 0.05);
+  --shadow-card: 0 1px 2px rgb(38 52 49 / 0.04), 0 1px 3px rgb(38 52 49 / 0.04);
+  --shadow-control: 0 1px 2px rgb(38 52 49 / 0.06);
   --shadow-lift: 0 1px 2px rgb(38 52 49 / 0.06);
   --shadow-pop: 0 12px 32px -12px rgb(38 52 49 / 0.25), 0 0 0 1px rgb(var(--line));
   color-scheme: light;
@@ -49,7 +51,8 @@
   h2, h3 { font-weight: 600; text-wrap: balance; letter-spacing: -0.01em; line-height: 1.25; }
   p { text-wrap: pretty; }
   ::selection { background: rgb(var(--blue) / 0.35); }
-  *:focus-visible { outline: 2px solid rgb(var(--blue-bright)); outline-offset: 2px; border-radius: 6px; }
+  /* The outline follows each control's own corners (no radius override, so a round button stays round when focused). */
+  *:focus-visible { outline: 2px solid rgb(var(--blue-bright)); outline-offset: 2px; }
   ::-webkit-scrollbar { width: 10px; height: 10px; }
   ::-webkit-scrollbar-thumb { background: rgb(var(--line-2)); border-radius: 999px; border: 3px solid rgb(var(--bg)); }
   ::-webkit-scrollbar-track { background: transparent; }
@@ -64,7 +67,7 @@
   .num { font-variant-numeric: tabular-nums; }
   .num-display { font-family: Figtree, 'Noto Sans', ui-sans-serif, sans-serif; font-weight: 600; font-variant-numeric: lining-nums tabular-nums; letter-spacing: -0.02em; }
   /* A small heading above a group of fields or figures: sentence case, not shouted. */
-  .label { @apply text-[12.5px] font-medium text-fg-2; }
+  .label { @apply text-[13px] font-medium text-fg-2; }
   .glow-blue { box-shadow: 0 0 0 1px rgb(var(--blue) / 0.35); }
   .ai-tint { background-color: rgb(var(--sage) / 0.45); border-color: rgb(var(--blue) / 0.25); }
   .skeleton { background: linear-gradient(90deg, rgb(var(--surface-2)) 0%, rgb(var(--elevated)) 45%, rgb(var(--surface-2)) 90%); background-size: 800px 100%; animation: shimmer 1.7s ease-in-out infinite; @apply rounded-md; }
@@ -75,7 +78,8 @@
   .hscroll::-webkit-scrollbar { display: none; }
   .hscroll > * { flex: none; }
   .card-link { @apply inline-flex shrink-0 items-center gap-1 text-xs text-blue-soft hover:text-blue-bright; }
-  .btn-primary { background-color: rgb(var(--accent-strong)); }
+  .btn-primary { background-color: rgb(var(--accent-strong)); box-shadow: var(--shadow-control); }
+  .btn-primary:hover { background-color: rgb(var(--accent-hover)); }
   .bg-grid { background-image: radial-gradient(rgb(var(--line)) 1px, transparent 1px); background-size: 22px 22px; }
 }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
@@ -154,6 +158,10 @@ a, button, [role='tab'], summary, label { touch-action: manipulation; }
 .rp-table .c { text-align: center; }
 .rp-table .n { white-space: nowrap; }
 .rp-table .b { font-weight: 700; }
+/* The staff attendance register: the same landscape page and table, a little larger type (fewer columns of text), Sundays shaded. */
+.staff-register { font-size: 8pt; }
+@media screen { .paper.staff-register { width: 297mm; max-width: none; min-height: 210mm; } }
+.rp-table thead th.sun, .rp-table tbody tr td.sun, .rp-table tbody tr:nth-child(even) td.sun { background: #dfe7e2 !important; }
 @media print {
   html, body, #root { height: auto !important; overflow: visible !important; background: #fff !important; }
   body { -webkit-print-color-adjust: exact; print-color-adjust: exact; }

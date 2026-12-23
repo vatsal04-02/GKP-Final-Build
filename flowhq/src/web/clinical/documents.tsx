@@ -1,7 +1,7 @@
 // Printable A4 documents: the prescription / treatment sheet and the invoice. Plain black-on-white (readable in black-and-white
 // printing); the page chrome (buttons, nav) is never part of these components. Clinic identity comes from the server (config/clinic.json).
 import type { ReactNode } from 'react';
-import type { ClinicProfile, Collections, DailyPaymentList, ExpenseMonth, Invoice, Patient, Prescription, QrCollections } from '@core/clinical';
+import { STAFF_GLYPH, type ClinicProfile, type Collections, type DailyPaymentList, type ExpenseMonth, type Invoice, type Patient, type Prescription, type QrCollections, type StaffMonth } from '@core/clinical';
 import { amountInWords } from '@core/money';
 import { fdate, rs } from './common';
 
@@ -227,6 +227,48 @@ export function DailyPaymentsDocument({ clinic, title, data }: { clinic: ClinicP
         </tbody>
       </table>
       {!data.rows.length && <p className="mt-3 text-center">No payments recorded in this month.</p>}
+    </article>
+  );
+}
+
+// The staff attendance register for one month on A4 landscape: one line per person, one column per day (Sundays shaded), totals at the end,
+// a key and two signature lines. It uses the patient register's print styles (rp-*), so both registers look the same on paper.
+export function StaffAttendanceDocument({ clinic, title, data, printedOn }: { clinic: ClinicProfile; title: string; data: StaffMonth; printedOn: string }) {
+  const wd = (d: string) => ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'][new Date(`${d}T00:00:00Z`).getUTCDay()];
+  const sun = (d: string) => (new Date(`${d}T00:00:00Z`).getUTCDay() === 0 ? 'sun' : '');
+  const days = (r: StaffMonth['rows'][number]) => { const n = r.present + r.halfDay / 2; return Number.isInteger(n) ? String(n) : n.toFixed(1); };
+  return (
+    <article className="paper register-print staff-register" aria-label="Staff attendance register">
+      <div className="rp-head">
+        <div className="flex items-center gap-3">
+          <img src={`/brand/gkp-logo-light.png?v=${BRAND_V}`} alt="" className="h-[11mm] w-auto" />
+          <div><div className="rp-name">{clinic.name}</div><div className="rp-title">Staff attendance register · {title}</div></div>
+        </div>
+        <div className="rp-date">Printed {fdate(printedOn)}</div>
+      </div>
+      <table className="rp-table">
+        <colgroup><col style={{ width: '36mm' }} />{data.days.map((d) => <col key={d} />)}<col style={{ width: '7mm' }} /><col style={{ width: '7mm' }} /><col style={{ width: '7mm' }} /><col style={{ width: '7mm' }} /><col style={{ width: '10mm' }} /></colgroup>
+        <thead><tr>
+          <th>Staff</th>
+          {data.days.map((d) => <th key={d} className={`c ${sun(d)}`}>{wd(d)}<br />{Number(d.slice(8))}</th>)}
+          <th className="c" title="Present">P</th><th className="c" title="Half day">H</th><th className="c" title="Absent">A</th><th className="c" title="Leave">L</th><th className="c">Days</th>
+        </tr></thead>
+        <tbody>
+          {data.rows.map((r) => (
+            <tr key={r.key}>
+              <td className="b">{r.name}</td>
+              {data.days.map((d) => { const c = r.cells[d]; return <td key={d} className={`c b ${sun(d)}`}>{c ? STAFF_GLYPH[c.status] : ''}</td>; })}
+              <td className="c">{r.present}</td><td className="c">{r.halfDay}</td><td className="c">{r.absent}</td><td className="c">{r.leave}</td><td className="c b">{days(r)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      {!data.rows.length && <p className="mt-3 text-center">No staff on the list for this month.</p>}
+      <p className="mt-2">Key: P Present · A Absent · H Half day (half a day worked) · L Leave · blank = not marked. Days = present days plus half of each half day. Sundays are shaded.</p>
+      <div className="keep mt-10 flex justify-between gap-10">
+        <div className="w-[70mm] border-t border-black pt-1 text-center">Prepared by</div>
+        <div className="w-[70mm] border-t border-black pt-1 text-center">Checked by (doctor / admin)</div>
+      </div>
     </article>
   );
 }

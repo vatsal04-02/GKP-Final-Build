@@ -17,6 +17,7 @@ const PrintInvoice = lazy(() => import('./PrintPages').then((m) => ({ default: m
 const PrintCollections = lazy(() => import('./PrintPages').then((m) => ({ default: m.PrintCollections })));
 const PrintExpenses = lazy(() => import('./PrintPages').then((m) => ({ default: m.PrintExpenses })));
 const PrintDailyPayments = lazy(() => import('./PrintPages').then((m) => ({ default: m.PrintDailyPayments })));
+const PrintStaffAttendance = lazy(() => import('./PrintPages').then((m) => ({ default: m.PrintStaffAttendance })));
 
 // opened without signing in: the signed link in the address is the only key
 export const PUBLIC_PAGES: Array<{ path: string; el: ReactElement }> = [{ path: '/d/:wsId/:token', el: <SharedDocument /> }];
@@ -39,4 +40,5 @@ export const PRINT_PAGES: Array<{ module: ModuleKey; path: string; el: ReactElem
   { module: 'invoices', path: 'print/collections/:month', el: <PrintCollections /> },
   { module: 'expenses', path: 'print/expenses/:month', el: <PrintExpenses /> },
   { module: 'daily_payments', path: 'print/daily-payments/:month', el: <PrintDailyPayments /> },
+  { module: 'staff_attendance', path: 'print/staff-attendance/:month', el: <PrintStaffAttendance /> },
 ];

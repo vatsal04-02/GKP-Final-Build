@@ -42,7 +42,7 @@ export function AppointmentDrawer({ reference, onClose }: { reference: string | 
           {q.data?.reminder && (
             <section aria-label="Reminders" className="border-t border-line pt-4">
               <h4 className="section-title">WhatsApp reminders</h4>
-              <p className={`mt-1.5 text-[13.5px] font-medium ${REMINDER_HEAD[q.data.reminder.state][1]}`}>{REMINDER_HEAD[q.data.reminder.state][0]}</p>
+              <p className={`mt-1.5 text-[14px] font-medium ${REMINDER_HEAD[q.data.reminder.state][1]}`}>{REMINDER_HEAD[q.data.reminder.state][0]}</p>
               {q.data.reminder.reasons.length > 0 && <ul className="mt-1.5 list-disc space-y-1 pl-5 text-[13px] text-fg-2">{q.data.reminder.reasons.map((r) => <li key={r}>{r}</li>)}</ul>}
               {(q.data.reminder.r24_sent_at || q.data.reminder.r2_sent_at) && <p className="mt-2 text-[12px] text-muted">{[q.data.reminder.r24_sent_at && `24-hour reminder sent ${when(q.data.reminder.r24_sent_at)}`, q.data.reminder.r2_sent_at && `2-hour reminder sent ${when(q.data.reminder.r2_sent_at)}`].filter(Boolean).join(' · ')}</p>}
             </section>

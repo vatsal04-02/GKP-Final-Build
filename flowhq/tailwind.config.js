@@ -10,7 +10,7 @@ export default {
         line: v('line'), 'line-2': v('line-2'),
         fg: v('fg'), 'fg-2': v('fg-2'), muted: v('muted'),
         blue: { DEFAULT: v('blue'), bright: v('blue-bright'), soft: v('blue-soft') },
-        accent: { DEFAULT: v('accent'), strong: v('accent-strong') }, sage: v('sage'),
+        accent: { DEFAULT: v('accent'), strong: v('accent-strong'), hover: v('accent-hover') }, sage: v('sage'),
         ok: v('ok'), warn: v('warn'), bad: v('bad'),
       },
       // Noto Sans for text (it covers Devanagari, so Hindi patient names render in the same family), Figtree for headings and figures.
@@ -19,6 +19,7 @@ export default {
       boxShadow: {
         glow: '0 0 0 1px rgb(var(--blue) / 0.35), 0 6px 20px -8px rgb(var(--blue) / 0.35)',
         card: 'var(--shadow-card)',
+        control: 'var(--shadow-control)',
         pop: 'var(--shadow-pop)',
       },
       keyframes: {

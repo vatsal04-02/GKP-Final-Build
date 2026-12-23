@@ -405,7 +405,13 @@ describe('staff attendance', () => {
     await m('2026-10-05', 'Absent'); await m('2026-10-06', 'Leave'); await m('2026-10-07', 'Leave');
     await m('2026-09-30', 'Present');   // other month: not counted
     const s = await svc.staffMonth('2026-10', TEAM); const sam = s.rows.find((r) => r.key === 'sam@test')!;
-    expect(s.month).toBe('2026-10'); expect(sam).toEqual({ key: 'sam@test', name: 'Sam', present: 2, halfDay: 1, absent: 1, leave: 2 });
+    expect(s.month).toBe('2026-10'); expect(sam).toMatchObject({ key: 'sam@test', name: 'Sam', present: 2, halfDay: 1, absent: 1, leave: 2 });
+    // the register: every day of the month, each with its mark or null
+    expect(s.days).toHaveLength(31); expect(s.days[0]).toBe('2026-10-01'); expect(s.days[30]).toBe('2026-10-31');
+    expect(Object.keys(sam.cells)).toEqual(s.days);
+    expect(sam.cells['2026-10-03']).toEqual({ status: 'Half day', notes: '' }); expect(sam.cells['2026-10-04']).toBeNull();
+    expect(sam.cells['2026-09-30']).toBeUndefined();   // another month's mark never leaks in
+    expect((await svc.staffMonth('2026-02', TEAM)).days).toHaveLength(28);
     expect(s.rows.find((r) => r.key === 'admin@test')).toMatchObject({ present: 0, halfDay: 0, absent: 0, leave: 0 });
     expect((await svc.staffMonth('garbage', TEAM)).month).toBe('2026-10');
     expect((await svc.staffMonth('2026-09', TEAM)).rows.find((r) => r.key === 'sam@test')!.present).toBe(1);

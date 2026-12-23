@@ -53,6 +53,7 @@ export interface VisitWeek { weekStart: string; days: string[]; rows: Array<{ pa
 // ---- staff attendance (the clinic's own people, not patients). Stored in the optional Staff_Attendance table.
 export const STAFF_STATUSES = ['Present', 'Absent', 'Half day', 'Leave'] as const;
 export type StaffStatus = (typeof STAFF_STATUSES)[number];
+export const STAFF_GLYPH: Record<StaffStatus, string> = { Present: 'P', Absent: 'A', 'Half day': 'H', Leave: 'L' };   // the one-letter mark used in the register grids, the CSV and on paper
 export interface StaffMark { status: StaffStatus; notes: string }   // no clock times: a day is only Present, Absent, Half day or Leave
 export interface StaffWeek {
   weekStart: string; days: string[]; today: string;
@@ -65,7 +66,10 @@ export interface StaffWeek {
 }
 export interface StaffMonth {
   month: string;   // YYYY-MM
-  rows: Array<{ key: string; name: string; present: number; halfDay: number; absent: number; leave: number }>;
+  days: string[];  // every date of the month, in order (YYYY-MM-DD)
+  today: string;   // the clinic's today, so a register can tell a day not yet come from a day nobody marked
+  // cells: each day's mark (null = not marked), for the month register on screen, on paper and in the CSV
+  rows: Array<{ key: string; name: string; present: number; halfDay: number; absent: number; leave: number; cells: Record<string, StaffMark | null> }>;
 }
 // A day that already has a mark is locked: changing or clearing it needs editPassword (the first mark of a day does not)
 export interface StaffMarkInput { staffKey: string; date: string; status: StaffStatus | null; notes?: string; editPassword?: string }

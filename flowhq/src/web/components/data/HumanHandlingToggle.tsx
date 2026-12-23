@@ -34,7 +34,7 @@ export function HumanHandlingToggle({ conversationId, paused, className }: { con
   return (
     <div className={cn('inline-flex items-center gap-2', className)} title={handlingHint(tt('{contact.singular|lower}'))}>
       <Switch checked={saved} disabled={save.isPending} onChange={(v) => save.mutate(v)} label={saved ? 'Human handling is on. Switch to let the AI reply again' : 'AI is active. Switch to handle this conversation yourself'} />
-      <span className="text-[12.5px] font-medium text-fg-2" aria-live="polite">
+      <span className="text-[13px] font-medium text-fg-2" aria-live="polite">
         {save.isPending ? <span className="inline-flex items-center gap-1.5"><Loader2 className="h-3.5 w-3.5 animate-spin" />Saving…</span> : saved ? <span className="text-warn">Human handling</span> : 'AI active'}
       </span>
     </div>
