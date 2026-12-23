@@ -195,7 +195,10 @@ describe('over HTTP', () => {
     expect((await x.call(doctor, '/daily-payments/DP-000001/cancel', 'POST', { reason: 'typed twice' })).status).toBe(200);   // own line, same day
     expect((await x.app.request('/api/w/demo-physio/daily-payments', { method: 'POST', headers: { cookie: admin, 'content-type': 'application/json' }, body: JSON.stringify(input()) })).status).toBe(403);   // no CSRF header
     expect((await x.app.request('/api/w/demo-physio/daily-payments?month=2026-10')).status).toBe(401);
-    for (const path of ['/daily-payments/DP-000001', '/daily-payments']) expect((await x.call(admin, path, 'DELETE')).status).toBe(404);
+    expect((await x.call(admin, '/daily-payments', 'DELETE')).status).toBe(404);
+    expect((await x.call(doctor, '/daily-payments/DP-000002', 'DELETE')).status).toBe(403);   // only an admin deletes, for good
+    expect((await x.call(admin, '/daily-payments/DP-000002', 'DELETE')).status).toBe(200);
+    expect((await json<{ rows: Array<{ entryId: string }> }>(x.call(admin, '/daily-payments?patient=GK-P-000001'))).rows.map((r) => r.entryId)).toEqual(['DP-000001']);   // the cancelled line stays; the deleted one is gone
   });
 
   it('is the money book: Monthly collections and the patient register count a payment entered here', async () => {

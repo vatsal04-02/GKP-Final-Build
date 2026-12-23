@@ -82,6 +82,14 @@ export class GristClient {
     this.forget(doc, table);
   }
 
+  // Permanent removal of rows (only for an admin's explicit delete: a patient with all their records, a payment, an invoice).
+  async remove(doc: string, table: string, ids: number[]): Promise<void> {
+    if (!ids.length) return;
+    this.forget(doc, table);
+    await this.call('POST', `/api/docs/${encodeURIComponent(doc)}/tables/${encodeURIComponent(table)}/data/delete`, ids);
+    this.forget(doc, table);
+  }
+
   // Attachments (patient photos). The file lives in the Grist doc; a row keeps it by an Attachments-type cell (['L', id]).
   async uploadAttachment(doc: string, filename: string, mime: string, bytes: Uint8Array): Promise<number> {
     const fd = new FormData();
@@ -147,9 +155,18 @@ export function memoryGrist(docs: Record<string, Record<string, GristRecord[]>>,
       const f = method === 'GET' && att[2] ? files[Number(att[2]) - 1] : undefined;
       return f ? raw(200, f.bytes, f.mime) : raw(404, null);
     }
-    const m = u.pathname.match(/\/api\/docs\/([^/]+)\/tables\/([^/]+)\/records$/);
     const method = (init.method || 'GET').toUpperCase();
     const reply = (status: number, body: unknown) => ({ ok: status < 400, status, json: async () => body, text: async () => (body === null ? '' : JSON.stringify(body)) });
+    const del = u.pathname.match(/\/api\/docs\/([^/]+)\/tables\/([^/]+)\/data\/delete$/);
+    if (del && method === 'POST') {
+      const doc = decodeURIComponent(del[1]); const table = decodeURIComponent(del[2]); const ids = JSON.parse((init.body as string) || '[]') as number[];
+      calls.push({ method: 'DELETE', table, body: ids });
+      if (opts.failOn && opts.failOn('DELETE', table)) return reply(500, { error: 'injected failure' });
+      if (!docs[doc]?.[table]) return reply(404, { error: `no table ${table}` });
+      const keep = docs[doc][table].filter((r) => !ids.includes(r.id)); docs[doc][table].splice(0, docs[doc][table].length, ...keep);   // in place: callers may hold the array
+      return reply(200, null);
+    }
+    const m = u.pathname.match(/\/api\/docs\/([^/]+)\/tables\/([^/]+)\/records$/);
     if (!m) return reply(404, { error: 'not found' });
     const doc = decodeURIComponent(m[1]); const table = decodeURIComponent(m[2]);
     calls.push({ method, table, body: typeof init.body === 'string' ? JSON.parse(init.body) : undefined });

@@ -12,6 +12,7 @@ import { Facts, AddButton, Avatar, Badge, Button, Card, FilterChip, Input, Segme
 import { Drawer, EmptyState, ErrorState, Modal, Sheet, SkeletonRows, useToast } from '../components/ui/feedback';
 import { initials } from '../lib/format';
 import { useDailyPayments } from './DailyPayments';
+import { ConfirmDelete } from './common';
 import { csvCell, Field, PaymentBadge, errText, fdate, rs, useDebounced, useToday } from './common';
 import { RegisterPrint } from './RegisterPrint';
 
@@ -285,7 +286,9 @@ export function PatientForm({ open, onClose, onSaved, patient }: { open: boolean
 
 // ---------------------------------------------------------------- the patient's record
 function Profile({ id }: { id: string }) {
-  const { ws, has } = useWs();
+  const { ws, has, isAdmin } = useWs(); const nav = useNavigate();
+  const [deleting, setDeleting] = useState(false);
+  const preview = useQuery({ queryKey: ['patient-delete', ws.id, id], queryFn: () => api<{ name: string; prescriptions: number; photos: number; invoices: number; payments: number; visits: number }>(wsPath(ws.id, `/patients/${id}/delete-preview`)), enabled: deleting && isAdmin, staleTime: 0 });
   const book = has('daily_payments');   // the money book: every payment this patient made, entered there or taken on an invoice
   const paidList = useDailyPayments({ patient: book ? id : '' });
   const qc = useQueryClient(); const toast = useToast(); const today = useToday();
@@ -337,6 +340,11 @@ function Profile({ id }: { id: string }) {
         )}
       </div>
       <PatientForm open={editing} patient={p} onClose={() => setEditing(false)} onSaved={() => setEditing(false)} />
+      {isAdmin && <div className="mt-8 border-t border-line pt-4"><Button size="sm" variant="danger" onClick={() => setDeleting(true)}>Delete patient</Button><p className="mt-1.5 text-[12px] text-muted">Removes the patient and everything recorded for them, for good.</p></div>}
+      {deleting && <ConfirmDelete title={`Delete ${p.name}?`} typeLabel={`Type the patient's name (${p.name}) to confirm`} matches={(t) => t.trim().toLowerCase() === p.name.trim().toLowerCase()} confirmLabel="Delete patient"
+        body={preview.data ? <>Also removed: {[['prescriptions', preview.data.prescriptions], ['photos', preview.data.photos], ['invoices', preview.data.invoices], ['payments', preview.data.payments], ['visits', preview.data.visits]].filter(([, n]) => n).map(([k, n]) => `${n} ${n === 1 ? String(k).replace(/s$/, '') : k}`).join(', ') || 'nothing else (no records yet)'}.</> : preview.error ? 'Could not count their records.' : 'Counting their records…'}
+        onClose={() => setDeleting(false)}
+        onConfirm={async () => { await api(wsPath(ws.id, `/patients/${id}`), { method: 'DELETE', body: { confirm: p.name } }); for (const k of ['register', 'patient', 'daily-payments', 'invoices', 'invoice', 'clinic-summary', 'prescriptions']) void qc.invalidateQueries({ queryKey: [k, ws.id] }); toast('ok', `${p.name} deleted`); nav(`/w/${ws.id}/patients`); }} />}
     </div>
   );
 }

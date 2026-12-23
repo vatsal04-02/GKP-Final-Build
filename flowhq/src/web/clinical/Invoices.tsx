@@ -12,7 +12,7 @@ import { cn } from '../lib/cn';
 import { Page, StickyBar } from '../components/layout/Shell';
 import { AddButton, Button, Card, CardHeader, Input, Segmented, Select, Textarea } from '../components/ui/primitives';
 import { EmptyState, ErrorState, Modal, SkeletonRows, useToast } from '../components/ui/feedback';
-import { Field, PatientPicker, PaymentBadge, errText, fdate, newKey, rs, useClinic, useDebounced, useToday, useUnsavedGuard } from './common';
+import { ConfirmDelete, Field, PatientPicker, PaymentBadge, errText, fdate, newKey, rs, useClinic, useDebounced, useToday, useUnsavedGuard } from './common';
 import { DocumentWhatsApp } from './DocumentWhatsApp';
 import { DoctorFilter, useDoctorFilter } from './DoctorFilter';
 import Collections from './Collections';
@@ -236,7 +236,7 @@ function Editor() {
 function Detail({ no }: { no: string }) {
   const { ws, isAdmin } = useWs(); const nav = useNavigate(); const qc = useQueryClient(); const toast = useToast(); const today = useToday();
   const q = useQuery({ queryKey: ['invoice', ws.id, no], queryFn: () => api<Invoice>(wsPath(ws.id, `/invoices/${no}`)) });
-  const [pay, setPay] = useState(false); const [void_, setVoid] = useState<{ kind: 'invoice' | 'payment'; id: string } | null>(null);
+  const [pay, setPay] = useState(false); const [void_, setVoid] = useState<{ kind: 'invoice' | 'payment'; id: string } | null>(null); const [deleting, setDeleting] = useState(false);
   const refresh = () => { qc.invalidateQueries({ queryKey: ['invoice', ws.id, no] }); qc.invalidateQueries({ queryKey: ['invoices', ws.id] }); qc.invalidateQueries({ queryKey: ['patient', ws.id] }); qc.invalidateQueries({ queryKey: ['register', ws.id] }); qc.invalidateQueries({ queryKey: ['daily-payments', ws.id] }); qc.invalidateQueries({ queryKey: ['clinic-summary', ws.id] }); };
   if (q.isLoading) return <Page title={`Invoice ${no}`}><SkeletonRows rows={6} /></Page>;
   if (q.error || !q.data) return <Page title={`Invoice ${no}`}><ErrorState error={q.error || new Error('Not found')} retry={() => q.refetch()} /></Page>;
@@ -271,10 +271,14 @@ function Detail({ no }: { no: string }) {
               </li>))}</ul> : <p className="text-sm text-fg-2">No payments recorded.</p>}</div></Card>
           {isAdmin && i.status === 'issued' && <Button variant="danger" className="w-full" onClick={() => setVoid({ kind: 'invoice', id: i.invoiceNo })}>Void this invoice</Button>}
           {i.status === 'void' && <p className="rounded-lg border border-line bg-surface-2 px-3 py-2 text-[13px]">Voided: {i.voidReason}</p>}
+          {isAdmin && <button type="button" className="w-full text-center text-[13px] text-muted underline hover:text-bad" onClick={() => setDeleting(true)}>Delete this invoice permanently</button>}
         </div>
       </div>
       <PayDialog open={pay} onClose={() => setPay(false)} invoice={i} today={today} onDone={() => { setPay(false); refresh(); toast('ok', 'Payment recorded'); }} />
       <VoidDialog target={void_} onClose={() => setVoid(null)} onDone={() => { setVoid(null); refresh(); toast('ok', 'Voided'); }} />
+      {deleting && <ConfirmDelete title={`Delete ${i.invoiceNo}?`} typeLabel={`Type the invoice number (${i.invoiceNo}) to confirm`} matches={(t) => t.trim().toUpperCase() === i.invoiceNo.toUpperCase()} confirmLabel="Delete invoice"
+        body={<>The invoice, its {i.lines.length} line{i.lines.length === 1 ? '' : 's'}{i.payments.length ? ` and its ${i.payments.length} payment${i.payments.length === 1 ? '' : 's'} (also removed from Daily payments)` : ''}. To keep a record of a mistake instead, use Void.</>}
+        onClose={() => setDeleting(false)} onConfirm={async () => { await api(wsPath(ws.id, `/invoices/${i.invoiceNo}`), { method: 'DELETE', body: { confirm: i.invoiceNo } }); refresh(); toast('ok', `${i.invoiceNo} deleted`); nav(`/w/${ws.id}/invoices`); }} />}
     </Page>
   );
 }

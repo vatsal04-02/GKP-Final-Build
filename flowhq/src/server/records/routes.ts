@@ -72,6 +72,9 @@ export function recordsRoutes(opts: RecordsRouteOptions = {}) {
     return c.json(await svc(c).createPatient(clean(f) as never, who(c), confirmDuplicate), 201);
   });
   r.get('/patients/:id', async (c) => c.json(found(await svc(c).profile(c.req.param('id'), scope(c)))));
+  // an admin's permanent delete: the patient and every record kept for them (the service checks the role and the typed name)
+  r.get('/patients/:id/delete-preview', async (c) => { if (c.get('ctx').viewer.role !== 'admin') throw bad('forbidden', 'Only an admin can delete a patient', 403); return c.json(await svc(c).patientDeletePreview(c.req.param('id'))); });
+  r.delete('/patients/:id', async (c) => c.json(await svc(c).deletePatient(c.req.param('id'), z.object({ confirm: z.string().max(200) }).parse(await c.req.json()).confirm, who(c))));
   r.patch('/patients/:id', async (c) => {
     const { confirmDuplicate, ...f } = patientFields.extend({ confirmDuplicate: z.boolean().optional() }).parse(await c.req.json());
     return c.json(await svc(c).updatePatient(c.req.param('id'), clean(f) as never, who(c), confirmDuplicate));
@@ -115,6 +118,7 @@ export function recordsRoutes(opts: RecordsRouteOptions = {}) {
   });
   r.get('/invoices/:no', async (c) => c.json(found(await svc(c).getInvoice(c.req.param('no'), scope(c)))));
   r.post('/invoices/:no/payments', async (c) => c.json(await svc(c).addPayment(c.req.param('no'), paymentBody.extend({ idemKey: z.string().min(8).max(64) }).parse(await c.req.json()), who(c), doctorScope(c)), 201));
+  r.delete('/invoices/:no', async (c) => { await svc(c).deleteInvoice(c.req.param('no'), z.object({ confirm: z.string().max(40) }).parse(await c.req.json()).confirm, who(c)); return c.json({ ok: true }); });
   r.post('/invoices/:no/void', async (c) => c.json(await svc(c).voidInvoice(c.req.param('no'), z.object({ reason: z.string().max(300) }).parse(await c.req.json()).reason, who(c))));
   r.post('/payments/:id/void', async (c) => c.json(await svc(c).voidPayment(c.req.param('id'), z.object({ reason: z.string().max(300) }).parse(await c.req.json()).reason, who(c))));
 
@@ -166,6 +170,7 @@ export function recordsRoutes(opts: RecordsRouteOptions = {}) {
     const img = found(await dailySvc(c).readDailyProof(c.req.param('id'), doctorScope(c)));
     return c.body(img.bytes as unknown as ArrayBuffer, 200, { 'Content-Type': img.mime, 'Cache-Control': 'private, no-store', 'Content-Disposition': 'inline; filename="payment-photo"' });
   });
+  r.delete('/daily-payments/:id', async (c) => { await dailySvc(c).deleteDailyPayment(c.req.param('id'), who(c)); return c.json({ ok: true }); });
   r.post('/daily-payments/:id/cancel', async (c) => { const sv = dailySvc(c); return c.json(await sv.cancelDailyPayment(c.req.param('id'), z.object({ reason: z.string().max(300) }).parse(await c.req.json()).reason, who(c), doctorScope(c))); });
 
   // ---- staff attendance: the clinic's own people. Team list = every login that can open this workspace + doctors in config/clinic.json who have no login.

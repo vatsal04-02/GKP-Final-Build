@@ -9,7 +9,7 @@ import { dayKey } from '../time';
 import { normalizePhone } from '../adapters/autopilot/shared';
 import { addDays, bad, dateIn, dateOut, mondayOf, Mutex, maxSeq, pad, validDate } from './ids';
 import { hashPassword, verifyPassword } from '../auth';
-import { DAILY_PAYMENTS, EXPENSES, RT, STAFF_ATT, STAFF_MEMBERS, STAFF_SETTINGS } from './schema';
+import { DAILY_PAYMENTS, DOC_CONSENT, DOC_LINKS, EXPENSES, RT, STAFF_ATT, STAFF_MEMBERS, STAFF_SETTINGS } from './schema';
 
 const LOCK_KEY = 'edit_password_hash';
 const MAX_WRONG = 5; const WRONG_WINDOW_MS = 10 * 60000;   // 5 wrong edit passwords per person, then 10 minutes of waiting
@@ -943,6 +943,81 @@ export class RecordsService {
         }
       }
       return out;
+    });
+  }
+
+  // ------------------------------------------------------------------ permanent deletes (admin only)
+  // The one exception to "only ever added": an admin may remove a patient (with everything recorded for them), a payment or an invoice for good.
+  // The audit log keeps one line saying who deleted what and when, with IDs and counts only (no names, money or medical details).
+  private async rowsOrNone(t: string): Promise<GristRecord[]> { try { return await this.rows(t); } catch (e) { if (e instanceof BackendError && e.status === 404) return []; throw e; } }
+  private async drop(t: string, rows: GristRecord[]) { if (rows.length) await this.grist.remove(this.docId, t, rows.map((r) => r.id)); return rows.length; }
+  private adminOnly(a: Actor, what: string) { if (a.role !== 'admin') throw bad('forbidden', `Only an admin can delete ${what}`, 403); }
+
+  /** What deleting this patient would remove, so the admin sees it before confirming. */
+  async patientDeletePreview(patientId: string): Promise<{ patientId: string; name: string; prescriptions: number; photos: number; invoices: number; payments: number; visits: number }> {
+    const [pr, rx, img, inv, daily, vis] = await Promise.all([this.rows(RT.patients), this.rows(RT.prescriptions), this.rows(RT.rxImages), this.rows(RT.invoices), this.rowsOrNone(DAILY_PAYMENTS), this.rows(RT.visits)]);
+    const p = pr.find((r) => s(r.fields.Patient_ID) === patientId && patientId);
+    if (!p) throw bad('not_found', 'Patient not found', 404);
+    const mine = (r: GristRecord) => s(r.fields.Patient_ID) === patientId;
+    const payRows = await this.rows(RT.payments);
+    const linked = new Set(daily.filter(mine).map((r) => s(r.fields.Payment_ID)).filter(Boolean));
+    return { patientId, name: s(p.fields.Name), prescriptions: new Set(rx.filter(mine).map((r) => s(r.fields.Rx_ID))).size, photos: img.filter(mine).length, invoices: inv.filter(mine).length,
+      payments: daily.filter(mine).length + payRows.filter((r) => mine(r) && !linked.has(s(r.fields.Payment_ID))).length, visits: vis.filter(mine).length };
+  }
+
+  deletePatient(patientId: string, confirmName: string, a: Actor): Promise<{ removed: Record<string, number> }> {
+    return this.lock.run(async () => {
+      this.adminOnly(a, 'a patient');
+      const pr = await this.rows(RT.patients);
+      const p = pr.find((r) => s(r.fields.Patient_ID) === patientId && patientId);
+      if (!p) throw bad('not_found', 'Patient not found', 404);
+      if (!same(confirmName, s(p.fields.Name))) throw bad('confirm_mismatch', "Type the patient's name exactly as shown to confirm");
+      const mine = (r: GristRecord) => s(r.fields.Patient_ID) === patientId;
+      const invNos = new Set((await this.rows(RT.invoices)).filter(mine).map((r) => s(r.fields.Invoice_No)));
+      const removed: Record<string, number> = {};
+      // the patient's records first, the patient last: if anything fails part-way, the patient is still there and the delete can be tried again
+      removed.photos = await this.drop(RT.rxImages, (await this.rows(RT.rxImages)).filter(mine));
+      removed.prescriptions = await this.drop(RT.prescriptions, (await this.rows(RT.prescriptions)).filter(mine));
+      removed.dailyPayments = await this.drop(DAILY_PAYMENTS, (await this.rowsOrNone(DAILY_PAYMENTS)).filter(mine));
+      removed.invoicePayments = await this.drop(RT.payments, (await this.rows(RT.payments)).filter((r) => mine(r) || invNos.has(s(r.fields.Invoice_No))));
+      removed.invoiceLines = await this.drop(RT.invoiceLines, (await this.rows(RT.invoiceLines)).filter((r) => invNos.has(s(r.fields.Invoice_No))));
+      removed.invoices = await this.drop(RT.invoices, (await this.rows(RT.invoices)).filter(mine));
+      removed.visits = await this.drop(RT.visits, (await this.rows(RT.visits)).filter(mine));
+      removed.whatsappLinks = await this.drop(DOC_LINKS, (await this.rowsOrNone(DOC_LINKS)).filter(mine));
+      removed.whatsappConsent = await this.drop(DOC_CONSENT, (await this.rowsOrNone(DOC_CONSENT)).filter(mine));
+      await this.drop(RT.patients, [p]);
+      await this.audit(a, 'patient.delete', patientId, `deleted with ${Object.entries(removed).filter(([, v]) => v).map(([k, v]) => `${v} ${k}`).join(', ') || 'no other records'}`);
+      return { removed };
+    });
+  }
+
+  /** A line of the money book, for good. If it settles an invoice, that invoice payment goes too (the invoice shows the balance again). */
+  deleteDailyPayment(entryId: string, a: Actor): Promise<void> {
+    return this.lock.run(async () => {
+      this.adminOnly(a, 'a payment');
+      const row = (await this.rows(DAILY_PAYMENTS)).find((r) => s(r.fields.Entry_ID) === entryId && entryId);
+      if (!row) throw bad('not_found', 'Payment not found', 404);
+      const pid = s(row.fields.Payment_ID);
+      await this.drop(DAILY_PAYMENTS, [row]);
+      if (pid) await this.drop(RT.payments, (await this.rows(RT.payments)).filter((r) => s(r.fields.Payment_ID) === pid));
+      await this.audit(a, 'dailypay.delete', entryId, pid ? `deleted with invoice payment ${pid}` : 'deleted');
+    });
+  }
+
+  /** An invoice for good: its lines, its payments, and their lines in the money book. The number is not reused while a higher one exists. */
+  deleteInvoice(invoiceNo: string, confirmNo: string, a: Actor): Promise<void> {
+    return this.lock.run(async () => {
+      this.adminOnly(a, 'an invoice');
+      const row = (await this.rows(RT.invoices)).find((r) => s(r.fields.Invoice_No) === invoiceNo && invoiceNo);
+      if (!row) throw bad('not_found', 'Invoice not found', 404);
+      if (confirmNo.trim().toUpperCase() !== invoiceNo.toUpperCase()) throw bad('confirm_mismatch', 'Type the invoice number exactly as shown to confirm');
+      const of = (r: GristRecord) => s(r.fields.Invoice_No) === invoiceNo;
+      const pays = await this.drop(RT.payments, (await this.rows(RT.payments)).filter(of));
+      const book = await this.drop(DAILY_PAYMENTS, (await this.rowsOrNone(DAILY_PAYMENTS)).filter(of));
+      await this.drop(RT.invoiceLines, (await this.rows(RT.invoiceLines)).filter(of));
+      await this.drop(DOC_LINKS, (await this.rowsOrNone(DOC_LINKS)).filter((r) => s(r.fields.Doc_Type) === 'invoice' && s(r.fields.Doc_No) === invoiceNo));
+      await this.drop(RT.invoices, [row]);
+      await this.audit(a, 'invoice.delete', invoiceNo, `deleted with ${pays} payment(s) and ${book} money book line(s)`);
     });
   }
 }

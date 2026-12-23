@@ -6,7 +6,8 @@ import type { ClinicProfile, PatientList } from '@core/clinical';
 import type { PaymentStatus } from '@core/money';
 import { api, ApiError, ws as wsPath } from '../lib/api';
 import { useWs } from '../lib/workspace';
-import { Badge, Input, type Tone } from '../components/ui/primitives';
+import { Badge, Button, Input, type Tone } from '../components/ui/primitives';
+import { Modal } from '../components/ui/feedback';
 
 export { formatRupees as rs } from '@core/money';
 export const csvCell = (v: unknown) => { let s = String(v ?? ''); if (/^[=+\-@\t\r]/.test(s)) s = `'${s}`; return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };   // a leading = + - @ would run as a spreadsheet formula
@@ -64,6 +65,24 @@ export function PatientPicker({ value, onChange, disabled }: { value: { id: stri
         </ul>
       )}
     </div>
+  );
+}
+
+// An admin's permanent delete: says what will go, then asks for something typed (a name, a number, an amount) before the red button works.
+export function ConfirmDelete({ title, body, typeLabel, matches, confirmLabel, onConfirm, onClose }: { title: string; body: ReactNode; typeLabel: string; matches: (typed: string) => boolean; confirmLabel: string; onConfirm: () => Promise<unknown>; onClose: () => void }) {
+  const [typed, setTyped] = useState(''); const [busy, setBusy] = useState(false); const [err, setErr] = useState('');
+  const ok = matches(typed);
+  const go = async (e: React.FormEvent) => { e.preventDefault(); if (!ok || busy) return; setBusy(true); setErr(''); try { await onConfirm(); } catch (x) { setErr(errText(x)); setBusy(false); } };
+  return (
+    <Modal open onClose={() => !busy && onClose()} label={title} className="w-[min(460px,96vw)]">
+      <form className="space-y-3.5 p-5" onSubmit={go}>
+        <div><h2 className="text-lg font-semibold">{title}</h2><div className="mt-1 text-[13px] text-fg-2">{body}</div></div>
+        <p className="rounded-lg bg-bad/[0.07] px-3 py-2 text-[13px] text-fg-2"><b className="text-bad">This cannot be undone.</b> It is removed for good. The audit log keeps a line saying who deleted it and when.</p>
+        <Field label={typeLabel}><Input value={typed} onChange={(e) => setTyped(e.target.value)} autoFocus autoComplete="off" /></Field>
+        {err && <p className="text-[13px] text-bad" role="alert">{err}</p>}
+        <div className="modal-actions flex justify-end gap-2"><Button type="button" onClick={onClose} disabled={busy}>Keep it</Button><Button type="submit" variant="danger" loading={busy} disabled={!ok}>{confirmLabel}</Button></div>
+      </form>
+    </Modal>
   );
 }
 

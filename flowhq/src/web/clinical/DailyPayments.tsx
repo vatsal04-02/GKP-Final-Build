@@ -14,7 +14,7 @@ import { cn } from '../lib/cn';
 import { Page } from '../components/layout/Shell';
 import { AddButton, Button, Card, Input, Segmented, Select, Textarea } from '../components/ui/primitives';
 import { EmptyState, ErrorState, Modal, SkeletonRows, useToast } from '../components/ui/feedback';
-import { Field, PatientPicker, csvCell, errText, fdate, newKey, rs, useClinic, useToday, useUnsavedGuard } from './common';
+import { ConfirmDelete, Field, PatientPicker, csvCell, errText, fdate, newKey, rs, useClinic, useToday, useUnsavedGuard } from './common';
 import { monthName } from './Collections';
 import { dataUrl, shrinkPhoto } from './photo';
 
@@ -388,7 +388,7 @@ function AddDialog({ today, initialDate, initialPatient, onClose, onSaved, onCha
 }
 
 function DetailDialog({ p: x, onClose, onChanged, onPatient }: { p: DailyPayment; onClose: () => void; onChanged: () => void; onPatient?: () => void }) {
-  const { ws } = useWs(); const toast = useToast();
+  const { ws, isAdmin } = useWs(); const toast = useToast(); const [deleting, setDeleting] = useState(false);
   const [asking, setAsking] = useState(false); const [reason, setReason] = useState(''); const [err, setErr] = useState('');
   const [photo, setPhoto] = useState<{ blob: Blob; url: string } | null>(null); const [stamp, setStamp] = useState(0);
   const cancel = useMutation({
@@ -427,9 +427,12 @@ function DetailDialog({ p: x, onClose, onChanged, onPatient }: { p: DailyPayment
         {err && <p className="text-[13px] text-bad" role="alert">{err}</p>}
         <div className="modal-actions flex justify-end gap-2">
           {asking ? <><Button type="button" className="max-sm:h-11" onClick={() => { setAsking(false); setErr(''); }}>Keep it</Button><Button type="submit" variant="danger" className="max-sm:h-11" loading={cancel.isPending}>Cancel payment</Button></>
-            : <>{x.canCancel && <Button type="button" variant="danger" className="max-sm:h-11" onClick={(e) => { e.preventDefault(); setAsking(true); }}>Cancel payment</Button>}<Button type="button" className="max-sm:h-11" onClick={onClose}>Close</Button></>}
+            : <>{isAdmin && <Button type="button" variant="ghost" className="mr-auto text-bad max-sm:h-11" onClick={(e) => { e.preventDefault(); setDeleting(true); }}>Delete</Button>}{x.canCancel && <Button type="button" variant="danger" className="max-sm:h-11" onClick={(e) => { e.preventDefault(); setAsking(true); }}>Cancel payment</Button>}<Button type="button" className="max-sm:h-11" onClick={onClose}>Close</Button></>}
         </div>
       </form>
+      {deleting && <ConfirmDelete title={`Delete this ${rs(x.amountPaise)} payment?`} typeLabel={`Type the amount (${x.amountPaise / 100}) to confirm`} matches={(t) => Math.round(parseFloat(t.replace(/[^\d.]/g, '')) * 100) === x.amountPaise} confirmLabel="Delete payment"
+        body={<>{x.patientName}, {fdate(x.date)}, {x.method}.{x.invoiceNo ? <> It also comes off invoice {x.invoiceNo}.</> : null} To keep a record of a mistake instead, use Cancel payment.</>}
+        onClose={() => setDeleting(false)} onConfirm={async () => { await api(wsPath(ws.id, `/daily-payments/${x.entryId}`), { method: 'DELETE' }); toast('ok', 'Payment deleted'); onChanged(); onClose(); }} />}
     </Modal>
   );
 }
