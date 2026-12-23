@@ -125,6 +125,12 @@ function clinicRecords(nowMs: number, staff: string[]): Record<string, GristReco
     ++did; daily.push({ id: did, fields: { Entry_ID: `DP-${String(did).padStart(6, '0')}`, Paid_On: day(off), Patient_ID: id(pi), Patient_Name: P[pi]![0], Amount_Paise: 50000, Method: did % 3 ? 'Cash' : 'UPI', Doctor: staff[0], Notes: '',
       Idem_Key: `demo-dp-${did}`, Cancelled: false, Cancel_Reason: '', Cancelled_By: '', Created_At: Math.min(t, day(off) + 43000), Created_By: 'admin@flowhq.demo' } });
   }
+  // the money book holds every rupee: each payment taken on an invoice has its linked line too (as FLOW HQ writes it)
+  for (const pay of payments) {
+    const f = pay.fields; const invRow = invoices.find((r) => r.fields.Invoice_No === f.Invoice_No)!; const pi = P.findIndex((_, i) => id(i) === f.Patient_ID);
+    ++did; daily.push({ id: did, fields: { Entry_ID: `DP-${String(did).padStart(6, '0')}`, Paid_On: f.Paid_On, Patient_ID: f.Patient_ID, Patient_Name: P[pi]![0], Amount_Paise: f.Amount_Paise, Method: f.Method, Doctor: invRow.fields.Created_By,
+      Notes: `Invoice ${String(f.Invoice_No)}`, Idem_Key: `${String(f.Idem_Key)}-book`, Cancelled: false, Cancel_Reason: '', Cancelled_By: '', Created_At: f.Created_At, Created_By: 'admin@flowhq.demo', Invoice_No: f.Invoice_No, Payment_ID: f.Payment_ID } });
+  }
   return { Patients: patients, Visits: visits, Prescriptions: prescriptions, Rx_Images: [], Invoices: invoices, Invoice_Lines: lines, Payments: payments, Audit_Log: [], Expenses: [], Daily_Payments: daily, Document_Consent: [], Document_Links: [], Staff_Attendance: staffAtt, Staff_Members: staffMembers,
     Staff_Settings: [{ id: 1, fields: { Key: 'edit_password_hash', Value: hashPassword('demo1234'), Updated_At: t, Updated_By: 'admin@flowhq.demo' } }] };   // demo only: the edit password is demo1234
 }

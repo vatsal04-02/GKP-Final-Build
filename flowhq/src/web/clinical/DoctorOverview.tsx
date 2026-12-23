@@ -136,7 +136,7 @@ function MoneyCard({ d, state, range, base, has }: { d: DoctorSummary; state: Mo
   return (
     <Card>
       <CardHeader title="Money" subtitle="Collected and still owed" icon={<Wallet className="h-4 w-4" />}
-        action={has('invoices') ? <Link to={`${base}/invoices`} className={cn(link, 'shrink-0')}>Invoices <ArrowRight className="h-3 w-3" /></Link> : undefined} />
+        action={has('daily_payments') ? <Link to={`${base}/daily-payments?view=week`} className={cn(link, 'shrink-0')}>Payments <ArrowRight className="h-3 w-3" /></Link> : has('invoices') ? <Link to={`${base}/invoices`} className={cn(link, 'shrink-0')}>Invoices <ArrowRight className="h-3 w-3" /></Link> : undefined} />
       <div className="grid grid-cols-2 gap-4 px-4 pb-4 pt-3 sm:px-5">
         {total('Collected', range, col.value, col.value > 0 ? 'ok' : undefined)}
         {total('Outstanding', 'all unpaid balances today', out.value, out.value > 0 ? 'warn' : 'ok')}
@@ -184,7 +184,7 @@ export function TodayLine({ days, doc }: { days: string; doc: DoctorFilterState 
   }
   if (d && has('invoices')) {
     const note = moneyNote(d.collectedTodayPaise, state);
-    if (note !== 'Not confirmed yet') parts.push(<Link to={`${base}/invoices`} className={a}>{note ? note.toLowerCase() : <><span className="num">{homeRs(d.collectedTodayPaise)}</span> collected today</>}</Link>);
+    if (note !== 'Not confirmed yet') parts.push(<Link to={has('daily_payments') ? `${base}/daily-payments` : `${base}/invoices`} className={a}>{note ? note.toLowerCase() : <><span className="num">{homeRs(d.collectedTodayPaise)}</span> collected today</>}</Link>);
   }
   return <span className="mt-1 block min-h-[1.5em] text-fg">{parts.map((p, i) => <Fragment key={i}>{i > 0 && ' '}<span className="inline-block">{p}{i < parts.length - 1 && <span className="text-muted"> ·</span>}</span></Fragment>)}</span>;
 }
@@ -243,7 +243,7 @@ export function DoctorOverview({ days, doc, rangeControl }: { days: string; doc:
     seen: has('visits') ? `${base}/attendance` : undefined, visits: has('visits') ? `${base}/attendance` : undefined,
     active: has('patients') ? `${base}/patients` : undefined, newPatients: has('patients') ? `${base}/patients` : undefined,
     prescriptions: has('prescriptions') ? `${base}/prescriptions` : undefined,
-    outstanding: has('invoices') ? `${base}/invoices` : undefined, collected: has('invoices') ? `${base}/invoices` : undefined,
+    outstanding: has('invoices') ? `${base}/invoices` : undefined, collected: has('daily_payments') ? `${base}/daily-payments?view=week` : has('invoices') ? `${base}/invoices` : undefined,
   };
   return (
     <div className="flex flex-col gap-4 lg:gap-6">

@@ -1,7 +1,7 @@
 // Clinic records API (mounted under /api/w/:ws). Auth, CSRF and workspace access are applied by the parent app before these run.
 import { Hono, type Context } from 'hono';
 import { z } from 'zod';
-import { MAX_SIGNATURE_BYTES, PAYMENT_METHODS, PATIENT_STATUSES, SEXES, STAFF_STATUSES, VISIT_STATUSES, type InvoiceInput } from '../../core/clinical';
+import { MAX_PROOF_BYTES, MAX_SIGNATURE_BYTES, PAYMENT_METHODS, PATIENT_STATUSES, SEXES, STAFF_STATUSES, VISIT_STATUSES, type InvoiceInput } from '../../core/clinical';
 import type { Ctx, WorkspaceBackend } from '../adapters/types';
 import { bad } from './ids';
 import type { Actor, RecordsService, Scope, StaffPerson } from './service';
@@ -140,17 +140,31 @@ export function recordsRoutes(opts: RecordsRouteOptions = {}) {
     return c.body(bytes as unknown as ArrayBuffer, 200, { 'Content-Type': 'image/png', 'Cache-Control': 'private, no-store', 'Content-Disposition': 'inline; filename="signature.png"' });
   });
 
-  // ---- daily payments (taken without an invoice). Everyone who can open the workspace may record; a doctor's login records under its own name
-  // and reads only its own lines; anyone else names the doctor (or none: front desk / admin). Cancelling is checked by the service.
+  // ---- daily payments: the clinic's money book. Everyone who can open the workspace may record; a doctor's login records under its own name
+  // and reads only its own lines; anyone else names the doctor (or none: front desk / admin). Cancelling and photos are checked by the service.
   const dailySvc = (c: Context<E>): RecordsService => { const s = svc(c); if (!c.get('backend').supported.modules.includes('daily_payments')) throw bad('daily_payments_unavailable', 'Daily payments are not set up for this workspace yet', 404); return s; };
-  r.get('/daily-payments', async (c) => { const sv = dailySvc(c); return c.json(await sv.dailyPayments({ month: c.req.query('month') || '', patientId: c.req.query('patient') || '' }, who(c), scope(c))); });
+  r.get('/daily-payments', async (c) => { const sv = dailySvc(c); return c.json(await sv.dailyPayments({ month: c.req.query('month') || '', from: c.req.query('from') || '', to: c.req.query('to') || '', patientId: c.req.query('patient') || '' }, who(c), scope(c))); });
   r.post('/daily-payments', async (c) => {
     const sv = dailySvc(c);
-    const b = z.object({ date, patientId: z.string().min(1).max(40), amountPaise: paise, method: z.enum(PAYMENT_METHODS), notes: text(600), doctor: text(120).optional(), idemKey: z.string().min(8).max(64) }).parse(await c.req.json());
+    const b = z.object({ date, patientId: z.string().min(1).max(40), amountPaise: paise, method: z.enum(PAYMENT_METHODS), notes: text(600), doctor: text(120).optional(), idemKey: z.string().min(8).max(64), settleInvoice: text(40).optional() }).parse(await c.req.json());
     if (doctorOf(c) || !b.doctor?.trim()) delete b.doctor;
     else { const hit = sv.clinic().clinicians.find((x) => x.name.trim().toLowerCase() === b.doctor!.trim().toLowerCase()); if (!hit) throw bad('unknown_doctor', 'Unknown doctor', 400); b.doctor = hit.name; }
-    const out = await sv.addDailyPayment(b, who(c));
+    const out = await sv.addDailyPayment(b, who(c), doctorScope(c));   // a doctor's login may only settle its own invoices
     return c.json(out, out.duplicate ? 200 : 201);
+  });
+  // the payment photo (optional): sent as a form upload, served only here, to a signed-in user with access to this workspace
+  r.post('/daily-payments/:id/proof', async (c) => {
+    const sv = dailySvc(c);
+    if (Number(c.req.header('content-length') || 0) > MAX_PROOF_BYTES + 64 * 1024) throw bad('file_too_large', 'The photo is larger than 5 MB', 413);
+    let form: FormData;
+    try { form = await c.req.formData(); } catch { throw bad('invalid', 'Send the photo as a form upload'); }
+    const f = form.get('file');
+    if (!(f instanceof File)) throw bad('invalid', 'No photo was sent');
+    return c.json(await sv.addDailyProof(c.req.param('id'), new Uint8Array(await f.arrayBuffer()), who(c), doctorScope(c)), 201);
+  });
+  r.get('/daily-payments/:id/proof', async (c) => {
+    const img = found(await dailySvc(c).readDailyProof(c.req.param('id'), doctorScope(c)));
+    return c.body(img.bytes as unknown as ArrayBuffer, 200, { 'Content-Type': img.mime, 'Cache-Control': 'private, no-store', 'Content-Disposition': 'inline; filename="payment-photo"' });
   });
   r.post('/daily-payments/:id/cancel', async (c) => { const sv = dailySvc(c); return c.json(await sv.cancelDailyPayment(c.req.param('id'), z.object({ reason: z.string().max(300) }).parse(await c.req.json()).reason, who(c), doctorScope(c))); });
 

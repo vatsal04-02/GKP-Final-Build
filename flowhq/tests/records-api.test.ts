@@ -6,7 +6,7 @@ import { memoryGrist } from '../src/server/grist';
 import { ProfileStore } from '../src/server/profiles';
 import { createAutopilotAdapter } from '../src/server/adapters/autopilot';
 import { demoDocs } from '../src/server/demo/fixtures';
-import { RECORD_TABLE_NAMES, STAFF_ATT, STAFF_COLUMNS, STAFF_TABLE_NAMES, colNames } from '../src/server/records/schema';
+import { DAILY_PAYMENTS, DAILY_PAYMENT_COLUMNS, RECORD_TABLE_NAMES, STAFF_ATT, STAFF_COLUMNS, STAFF_TABLE_NAMES, colNames } from '../src/server/records/schema';
 import { loadClinicConfig } from '../src/server/clinic';
 
 const NOW = Date.UTC(2026, 9, 7, 6, 30);
@@ -21,11 +21,12 @@ function build(withStaffTable: boolean | 'half') {   // 'half': only Staff_Atten
   const d = demoDocs(NOW);
   const physioDoc = (d.docs.REGISTRY!.Clinics!.find((r) => r.fields.Clinic_Slug === 'demo-physio')!.fields.Grist_Doc_ID) as string;
   for (const t of RECORD_TABLE_NAMES) d.docs[physioDoc]![t] = [];            // only the physio clinic has the records tables
+  d.docs[physioDoc]![DAILY_PAYMENTS] = [];                                     // and an empty money book (it holds every rupee received)
   for (const t of STAFF_TABLE_NAMES) delete d.docs[physioDoc]![t];
   const have = withStaffTable === 'half' ? [STAFF_ATT] : withStaffTable ? [...STAFF_TABLE_NAMES] : [];
   for (const t of have) d.docs[physioDoc]![t] = [];
   const clinic = loadClinicConfig('config/clinic.json');
-  const mem = memoryGrist(d.docs, { columns: { ...Object.fromEntries(RECORD_TABLE_NAMES.map((t) => [t, colNames(t)])), ...Object.fromEntries(have.map((t) => [t, STAFF_COLS[t]])) } });
+  const mem = memoryGrist(d.docs, { columns: { ...Object.fromEntries(RECORD_TABLE_NAMES.map((t) => [t, colNames(t)])), [DAILY_PAYMENTS]: DAILY_PAYMENT_COLUMNS.map(([c]) => c), ...Object.fromEntries(have.map((t) => [t, STAFF_COLS[t]])) } });
   const adapter = createAutopilotAdapter({ gristBaseUrl: 'http://memory', gristApiKey: 'k', registryDocId: 'REGISTRY', timezone: 'Asia/Kolkata', locale: 'en-IN', currency: 'INR', fetchImpl: mem, clinic, cacheMs: 0, now: () => NOW });
   const h = hashPassword(PW);
   // doc@test is Dr. Mahesh Tiwari's own login (a doctor in config/clinic.json): it may only see and mark itself

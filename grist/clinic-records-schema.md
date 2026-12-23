@@ -166,7 +166,7 @@ One row per patient per day (marking the same day again updates it). Feeds the M
 | Created_At, Created_By | DateTime, Text | when it was entered, and by which login (email) |
 
 ## Daily_Payments
-**Optional table** (the other clinical pages work without it; the "Daily payments" page appears only once it exists). The daily payment book: one row each time a patient pays the doctor, **without an invoice** (the invoice, if the patient asks for one later, is made separately on the Invoices page). **Kept apart from `Invoices` / `Payments` on purpose:** these rows are never added to the invoice totals, Monthly collections, the dashboard's "Collected" figure or the register's dues, so the money is never counted twice. **Rows are only ever added.** FLOW HQ never edits or deletes one: a wrong entry is cancelled with a reason (by an admin at any time, or by whoever entered it on the day they entered it), stays on the list struck through, and is left out of the totals. A doctor's login records under its own name and sees only its own rows. Changes are written to `Audit_Log` (`dailypay.add`, `dailypay.cancel`).
+**Optional table** (the other clinical pages work without it; the "Daily payments" page appears only once it exists). **The clinic's money book: once this table exists it holds every rupee received**, one row each time a patient pays. A payment taken on an invoice (the Amount box when an invoice is made, or Record payment) is **copied in automatically**, linked by `Invoice_No` / `Payment_ID`; a payment entered here can **settle an invoice**, which records the same money as a payment on that invoice. Either way the money is one row here, so it is never counted twice. **Every money figure in FLOW HQ is read from this table:** Monthly collections, the dashboard's "Collected" and per-doctor figures, and the register's Paid. A patient's **Balance due = their invoice totals minus everything they paid here** (never below zero). Without this table the clinic keeps the old rule (the invoice payments). Old invoice payments made before the table existed are copied in once with `npm run sync-payment-book -- <clinic-slug>` (dry run first; a payment that looks already entered by hand is skipped and listed). **Rows are only ever added.** FLOW HQ never deletes one; it only writes the cancel fields and the payment photo: a wrong entry is cancelled with a reason (by an admin at any time, or by whoever entered it on the day they entered it; a row linked to an invoice only by an admin, and that also voids the invoice payment), stays on the list struck through, and is left out of the totals. Voiding an invoice payment cancels its row here. A doctor's login records under its own name and sees only its own rows. Changes are written to `Audit_Log` (`dailypay.add`, `dailypay.cancel`, `dailypay.proof`).
 | Column | Type | Notes |
 |---|---|---|
 | Entry_ID | Text | `DP-000001`, set by FLOW HQ, unique, never reused |
@@ -182,6 +182,10 @@ One row per patient per day (marking the same day again updates it). Feeds the M
 | Cancel_Reason, Cancelled_By | Text | |
 | Cancelled_At | DateTime | |
 | Created_At, Created_By | DateTime, Text | when it was entered, and by which login (email) |
+| Invoice_No | Text | the invoice this money settles (empty = no invoice) |
+| Payment_ID | Text | the linked payment in `Payments` (`PAY-000001`); empty = no invoice. Never two rows for one payment |
+| Proof_File | Attachments | optional photo of the payment (UPI screen, cheque, receipt), JPEG or PNG, up to 5 MB; shown only to signed-in staff |
+| Proof_Mime | Text | `image/jpeg` or `image/png` |
 
 ## Document_Consent
 **Optional table** (with `Document_Links`: sending invoices and prescriptions to WhatsApp appears only once both exist). **Every patient is included by default** (no row). A row with `Agreed` off means nothing is sent to that patient. Changes are written to `Audit_Log` (`whatsapp.consent`).

@@ -1,5 +1,5 @@
 // Money received in one month, per doctor: on screen, as CSV, and on paper. The server limits a doctor's login to their own.
-import { Link, useSearchParams } from 'react-router-dom';
+import { Link, Navigate, useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { Download, Printer, Receipt } from 'lucide-react';
 import type { Collections as Data, QrCollections } from '@core/clinical';
@@ -28,9 +28,17 @@ function downloadCsv(d: Data, qr: QrCollections | null) {
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `collections-${d.month}.csv`; a.click(); URL.revokeObjectURL(a.href);
 }
 
+// With the daily payment book (the clinic's money book) the collection for a day, a week or a month is shown there; this page is kept for clinics without it.
 export default function Collections() {
-  const { ws, me } = useWs(); const today = useToday(); const [sp, setSp] = useSearchParams();
+  const { ws, has } = useWs(); const today = useToday(); const [sp] = useSearchParams();
   const thisMonth = today.slice(0, 7); const asked = sp.get('month') || ''; const month = /^\d{4}-(0[1-9]|1[0-2])$/.test(asked) ? asked : thisMonth;
+  if (has('daily_payments')) return <Navigate to={`/w/${ws.id}/daily-payments?view=month${month === thisMonth ? '' : `&month=${month}`}`} replace />;
+  return <InvoiceCollections month={month} />;
+}
+
+function InvoiceCollections({ month }: { month: string }) {
+  const { ws, me } = useWs(); const today = useToday(); const [sp, setSp] = useSearchParams(); void sp;
+  const thisMonth = today.slice(0, 7);
   const { inv, qr, qrOn } = useCollections(month);
   const d = inv.data; const q = qrOn ? qr.data || null : null; const ready = !!d && (!qrOn || !!qr.data);
   const own = !!me.user.clinician;

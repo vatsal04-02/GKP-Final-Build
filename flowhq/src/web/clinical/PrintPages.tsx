@@ -11,9 +11,9 @@ import { ErrorState, Skeleton } from '../components/ui/feedback';
 import { CollectionsDocument, DailyPaymentsDocument, ExpensesDocument, InvoiceDocument, PrescriptionDocument, StaffAttendanceDocument } from './documents';
 import { monthLabel, useStaffMonth } from './StaffAttendance';
 import { useExpenses } from './Expenses';
-import { useDailyPayments } from './DailyPayments';
+import { useDailyPayments, weekLabel } from './DailyPayments';
 import { monthName, useCollections } from './Collections';
-import { useClinic, useToday } from './common';
+import { fdate, useClinic, useToday } from './common';
 
 // One sheet of paper: if the content is taller than an A4 page (less the 10mm print margins), shrink it just enough to fit on ONE page.
 const PAGE_MM = 268;   // 297mm - 2 x 10mm margins = 277mm of paper, less a little slack. A normal prescription is shorter than this and is NOT shrunk; only a long one is shrunk, just enough to fit
@@ -117,14 +117,18 @@ export function PrintExpenses() {
   );
 }
 
+// one month (print/daily-payments/2026-12), or a day or a week (print/daily-payments/range?from=...&to=...)
 export function PrintDailyPayments() {
-  const { ws } = useWs(); const { month = '' } = useParams();
-  const clinic = useClinic(); const list = useDailyPayments({ month });
+  const { ws } = useWs(); const { month = '' } = useParams(); const [sp] = useSearchParams();
+  const from = sp.get('from') || ''; const to = sp.get('to') || ''; const ranged = month === 'range' && /^\d{4}-\d{2}-\d{2}$/.test(from) && /^\d{4}-\d{2}-\d{2}$/.test(to);
+  const clinic = useClinic(); const list = useDailyPayments(ranged ? { from, to } : { month });
   const err = list.error || clinic.error;
-  const ready = !!(list.data && list.data.month === month && clinic.data);
+  const ready = !!(list.data && (ranged ? list.data.from === from && list.data.to === to : list.data.month === month) && clinic.data);
+  const title = ranged ? (from === to ? fdate(from) : `Week ${weekLabel(from, to)}`) : monthName(month);
+  const back = ranged ? (from === to ? `/w/${ws.id}/daily-payments?date=${from}` : `/w/${ws.id}/daily-payments?view=week&week=${from}`) : `/w/${ws.id}/daily-payments?view=month&month=${month}`;
   return (
-    <Frame title={`Daily payments ${month}`} back={`/w/${ws.id}/daily-payments?view=month&month=${month}`} ready={ready}>
-      {err ? <ErrorState error={err} /> : !ready ? <Loading /> : <DailyPaymentsDocument clinic={clinic.data!} title={monthName(month)} data={list.data!} />}
+    <Frame title={`Daily payments ${ranged ? `${from} ${to}` : month}`} back={back} ready={ready}>
+      {err ? <ErrorState error={err} /> : !ready ? <Loading /> : <DailyPaymentsDocument clinic={clinic.data!} title={title} data={list.data!} />}
     </Frame>
   );
 }

@@ -1,5 +1,5 @@
-// Daily payments (money taken without an invoice): safe saving (no duplicates, numbers never reused, nothing edited or deleted), month / patient
-// views and totals, who may cancel, a doctor's login seeing only its own, and that none of it reaches the invoice money (never counted twice).
+// Daily payments (the clinic's money book): safe saving (no duplicates, numbers never reused, nothing edited or deleted), month / patient
+// views and totals, who may cancel, a doctor's login seeing only its own, and that every money figure is read from it (see money-book.test.ts).
 // In-memory Grist, which rejects any column that is not in the schema. Synthetic data only.
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
@@ -198,12 +198,13 @@ describe('over HTTP', () => {
     for (const path of ['/daily-payments/DP-000001', '/daily-payments']) expect((await x.call(admin, path, 'DELETE')).status).toBe(404);
   });
 
-  it('is never added to the invoice money: Monthly collections and the patient register stay exactly as they were', async () => {
+  it('is the money book: Monthly collections and the patient register count a payment entered here', async () => {
     const x = await build(true); const admin = await x.login('admin@test');
-    const before = await Promise.all([json(x.call(admin, '/collections?month=2026-10')), json(x.call(admin, '/patients?pageSize=100')), json(x.call(admin, '/patients/GK-P-000001'))]);
+    const before = await json<{ totalPaise: number }>(x.call(admin, '/collections?month=2026-10'));
+    const reg0 = await json<{ totals: { paidPaise: number } }>(x.call(admin, '/patients?pageSize=100'));
     expect((await x.call(admin, '/daily-payments', 'POST', input({ amountPaise: 123400 }))).status).toBe(201);
-    const after = await Promise.all([json(x.call(admin, '/collections?month=2026-10')), json(x.call(admin, '/patients?pageSize=100')), json(x.call(admin, '/patients/GK-P-000001'))]);
-    expect(after).toEqual(before);
+    expect((await json<{ totalPaise: number }>(x.call(admin, '/collections?month=2026-10'))).totalPaise).toBe(before.totalPaise + 123400);
+    expect((await json<{ totals: { paidPaise: number } }>(x.call(admin, '/patients?pageSize=100'))).totals.paidPaise).toBe(reg0.totals.paidPaise + 123400);
   });
 
   it('without the Daily_Payments table the page is hidden and the other clinical pages stay', async () => {

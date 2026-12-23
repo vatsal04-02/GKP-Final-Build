@@ -32,12 +32,13 @@ export const STAFF_COLUMNS: Record<(typeof STAFF_TABLE_NAMES)[number], Array<[st
 export const EXPENSES = 'Expenses';
 export const EXPENSE_COLUMNS: Array<[string, ColType]> = [['Expense_ID', 'Text'], ['Serial_No', 'Int'], ['Expense_Date', 'Date'], ['Spent_On', 'Text'], ['Amount_Paise', 'Int'], ['Signed_By', 'Text'], ['Signature', 'Attachments'],
   ['Idem_Key', 'Text'], ['Cancelled', 'Bool'], ['Cancel_Reason', 'Text'], ['Cancelled_By', 'Text'], ['Cancelled_At', 'DateTime'], ...STAMP];
-// OPTIONAL too: the daily payment book (money a doctor takes from a patient day by day, with no invoice). Only the "Daily payments" page needs it.
-// It is kept apart from Invoices / Payments on purpose: nothing here is added to the invoice totals, so an invoice made later never counts the money twice.
+// OPTIONAL too: the daily payment book. Once it exists it is THE money book: every rupee received is one line here (a payment taken on an invoice
+// is copied in, linked by Invoice_No / Payment_ID), and every "collected" figure in FLOW HQ is read from it. Only the "Daily payments" page needs it.
 export const DAILY_PAYMENTS = 'Daily_Payments';
 export const DAILY_PAYMENT_COLUMNS: Array<[string, ColType]> = [['Entry_ID', 'Text'], ['Paid_On', 'Date'], ['Patient_ID', 'Text'], ['Patient_Name', 'Text'], ['Amount_Paise', 'Int'],
   ['Method', ['Cash', 'UPI', 'Card', 'Bank transfer', 'Cheque', 'Other']], ['Doctor', 'Text'], ['Notes', 'Text'],
-  ['Idem_Key', 'Text'], ['Cancelled', 'Bool'], ['Cancel_Reason', 'Text'], ['Cancelled_By', 'Text'], ['Cancelled_At', 'DateTime'], ...STAMP];
+  ['Idem_Key', 'Text'], ['Cancelled', 'Bool'], ['Cancel_Reason', 'Text'], ['Cancelled_By', 'Text'], ['Cancelled_At', 'DateTime'], ...STAMP,
+  ['Invoice_No', 'Text'], ['Payment_ID', 'Text'], ['Proof_File', 'Attachments'], ['Proof_Mime', 'Text']];
 // OPTIONAL too: sending invoices and prescriptions to WhatsApp (needs BOTH): who agreed, and each private link with its send result.
 export const DOC_CONSENT = 'Document_Consent';
 export const DOC_LINKS = 'Document_Links';

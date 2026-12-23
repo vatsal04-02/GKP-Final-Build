@@ -23,13 +23,16 @@ export default function Invoices() {
 }
 
 function List() {
-  const { ws } = useWs(); const nav = useNavigate();
+  const { ws, has } = useWs(); const nav = useNavigate();
   const [q, setQ] = useState(''); const dq = useDebounced(q); const [status, setStatus] = useState<'all' | PaymentStatus>('all'); const doc = useDoctorFilter();
   const list = useQuery({ queryKey: ['invoices', ws.id, dq, status, doc.key], queryFn: () => api<Invoice[]>(wsPath(ws.id, `/invoices?q=${encodeURIComponent(dq)}${status !== 'all' ? `&status=${status}` : ''}${doc.qs}`)) });
   const due = (list.data || []).reduce((t, i) => t + i.balancePaise, 0);
+  // collections (day, week, month) live in Daily payments, the money book, once the clinic has it
+  const book = has('daily_payments');
+  const collectionsTo = book ? `/w/${ws.id}/daily-payments?view=month` : `/w/${ws.id}/invoices/collections`; const collectionsLabel = book ? 'Collections' : 'Monthly collections';
   return (
-    <Page title="Invoices & payments" subtitle={list.data ? `${list.data.length} invoice${list.data.length === 1 ? '' : 's'} · ${rs(due)} outstanding` : ' '} wide compactActions actions={<><Link to={`/w/${ws.id}/invoices/collections`} className="max-md:hidden"><Button variant="secondary">Monthly collections</Button></Link><Link to={`/w/${ws.id}/invoices/new`}><AddButton label="New invoice" icon={<Plus className="h-4 w-4" />} /></Link></>}>
-      <Link to={`/w/${ws.id}/invoices/collections`} className="mb-3 block md:hidden"><Button variant="secondary" className="w-full">Monthly collections</Button></Link>
+    <Page title="Invoices & payments" subtitle={list.data ? `${list.data.length} invoice${list.data.length === 1 ? '' : 's'} · ${rs(due)} outstanding` : ' '} wide compactActions actions={<><Link to={collectionsTo} className="max-md:hidden"><Button variant="secondary">{collectionsLabel}</Button></Link><Link to={`/w/${ws.id}/invoices/new`}><AddButton label="New invoice" icon={<Plus className="h-4 w-4" />} /></Link></>}>
+      <Link to={collectionsTo} className="mb-3 block md:hidden"><Button variant="secondary" className="w-full">{collectionsLabel}</Button></Link>
       <div className="mb-3 flex flex-wrap items-center gap-2.5">
         <div className="w-full max-w-xs max-md:max-w-none"><Input icon={<Search className="h-4 w-4" />} placeholder="Search invoice no., patient or ID" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search invoices" /></div>
         <div className="hscroll hscroll-bleed w-full items-center md:contents"><DoctorFilter f={doc} />
@@ -64,7 +67,7 @@ type Line = { id: number; description: string; qty: string; price: string };
 const emptyLine = (id: number): Line => ({ id, description: '', qty: '1', price: '' });
 
 function Editor() {
-  const { ws, me } = useWs(); const nav = useNavigate(); const qc = useQueryClient(); const toast = useToast(); const today = useToday(); const [sp] = useSearchParams();
+  const { ws, me, has } = useWs(); const nav = useNavigate(); const qc = useQueryClient(); const toast = useToast(); const today = useToday(); const [sp] = useSearchParams();
   const clinic = useClinic(); const tax = clinic.data?.tax || null;
   const doctors = (clinic.data?.clinicians || []).map((c) => c.name).filter(Boolean);
   const pickDoctor = !me.user.clinician && doctors.length > 0;   // a doctor's login bills under their own name; anyone else says whose bill it is
@@ -128,7 +131,7 @@ function Editor() {
       return api<{ invoice: Invoice; duplicate: boolean; paymentError?: string }>(wsPath(ws.id, '/invoices'), { method: 'POST', body });
     },
     onSuccess: (r) => {
-      qc.invalidateQueries({ queryKey: ['invoices', ws.id] }); qc.invalidateQueries({ queryKey: ['patient', ws.id] }); qc.invalidateQueries({ queryKey: ['register', ws.id] });
+      qc.invalidateQueries({ queryKey: ['invoices', ws.id] }); qc.invalidateQueries({ queryKey: ['patient', ws.id] }); qc.invalidateQueries({ queryKey: ['register', ws.id] }); qc.invalidateQueries({ queryKey: ['daily-payments', ws.id] }); qc.invalidateQueries({ queryKey: ['clinic-summary', ws.id] });   // a payment taken here is also a line of the money book
       if (r.paymentError) toast('bad', `Invoice ${r.invoice.invoiceNo} saved, but the payment was not recorded: ${r.paymentError}`); else toast('ok', `Invoice ${r.invoice.invoiceNo} saved`);
       nav(`/w/${ws.id}/invoices/${r.invoice.invoiceNo}`, { replace: true });
     },
@@ -213,7 +216,7 @@ function Editor() {
           <Card>
             <CardHeader title="Payment received now" subtitle="Optional. Leave empty to record payments later." />
             <div className="space-y-3 px-5 py-4">
-              <Field label="Amount (₹)" error={shown('pay')}><Input value={payNow} onChange={(e) => setPayNow(e.target.value)} inputMode="decimal" placeholder="0.00" /></Field>
+              <Field label="Amount (₹)" error={shown('pay')} hint={has('daily_payments') ? 'Also saved in Daily payments' : undefined}><Input value={payNow} onChange={(e) => setPayNow(e.target.value)} inputMode="decimal" placeholder="0.00" /></Field>
               <Field label="Method"><Select value={method} onChange={(e) => setMethod(e.target.value as PaymentMethod)}>{PAYMENT_METHODS.map((m) => <option key={m}>{m}</option>)}</Select></Field>
               <Field label="Reference" hint="UPI / cheque / transaction no."><Input value={ref} onChange={(e) => setRef(e.target.value)} maxLength={120} /></Field>
             </div>
@@ -234,7 +237,7 @@ function Detail({ no }: { no: string }) {
   const { ws, isAdmin } = useWs(); const nav = useNavigate(); const qc = useQueryClient(); const toast = useToast(); const today = useToday();
   const q = useQuery({ queryKey: ['invoice', ws.id, no], queryFn: () => api<Invoice>(wsPath(ws.id, `/invoices/${no}`)) });
   const [pay, setPay] = useState(false); const [void_, setVoid] = useState<{ kind: 'invoice' | 'payment'; id: string } | null>(null);
-  const refresh = () => { qc.invalidateQueries({ queryKey: ['invoice', ws.id, no] }); qc.invalidateQueries({ queryKey: ['invoices', ws.id] }); qc.invalidateQueries({ queryKey: ['patient', ws.id] }); qc.invalidateQueries({ queryKey: ['register', ws.id] }); };
+  const refresh = () => { qc.invalidateQueries({ queryKey: ['invoice', ws.id, no] }); qc.invalidateQueries({ queryKey: ['invoices', ws.id] }); qc.invalidateQueries({ queryKey: ['patient', ws.id] }); qc.invalidateQueries({ queryKey: ['register', ws.id] }); qc.invalidateQueries({ queryKey: ['daily-payments', ws.id] }); qc.invalidateQueries({ queryKey: ['clinic-summary', ws.id] }); };
   if (q.isLoading) return <Page title={`Invoice ${no}`}><SkeletonRows rows={6} /></Page>;
   if (q.error || !q.data) return <Page title={`Invoice ${no}`}><ErrorState error={q.error || new Error('Not found')} retry={() => q.refetch()} /></Page>;
   const i = q.data;
@@ -277,7 +280,7 @@ function Detail({ no }: { no: string }) {
 }
 
 function PayDialog({ open, onClose, invoice, today, onDone }: { open: boolean; onClose: () => void; invoice: Invoice; today: string; onDone: () => void }) {
-  const { ws } = useWs();
+  const { ws, has } = useWs();
   const [amount, setAmount] = useState(''); const [method, setMethod] = useState<PaymentMethod>('Cash'); const [ref, setRef] = useState(''); const [on, setOn] = useState(today); const [err, setErr] = useState('');
   const key = useRef(newKey());
   const m = useMutation({
@@ -294,7 +297,7 @@ function PayDialog({ open, onClose, invoice, today, onDone }: { open: boolean; o
   return (
     <Modal open={open} onClose={onClose} label="Record payment" className="w-[min(440px,96vw)]">
       <form className="space-y-3.5 p-5" onSubmit={(e) => { e.preventDefault(); go(); }}>
-        <h2 className="text-lg font-semibold">Record payment</h2><p className="text-[13px] text-fg-2">Balance due on {invoice.invoiceNo}: <b className="num">{rs(invoice.balancePaise)}</b></p>
+        <h2 className="text-lg font-semibold">Record payment</h2><p className="text-[13px] text-fg-2">Balance due on {invoice.invoiceNo}: <b className="num">{rs(invoice.balancePaise)}</b>{has('daily_payments') ? '. It is also saved in Daily payments.' : ''}</p>
         <Field label="Amount received (₹)"><Input value={amount} onChange={(e) => setAmount(e.target.value)} inputMode="decimal" autoFocus placeholder={(invoice.balancePaise / 100).toFixed(2)} /></Field>
         <div className="grid grid-cols-2 gap-3"><Field label="Method"><Select value={method} onChange={(e) => setMethod(e.target.value as PaymentMethod)}>{PAYMENT_METHODS.map((x) => <option key={x}>{x}</option>)}</Select></Field><Field label="Date"><Input type="date" value={on} max={today} onChange={(e) => setOn(e.target.value)} /></Field></div>
         <Field label="Reference" hint="UPI / cheque / transaction no."><Input value={ref} onChange={(e) => setRef(e.target.value)} maxLength={120} /></Field>

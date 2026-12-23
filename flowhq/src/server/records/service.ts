@@ -3,7 +3,7 @@
 // invoices are final (void + re-issue), duplicate-submission keys, every write audited. Nothing here sends anything to a patient.
 import { computeTotals, MAX_PAISE, paymentStatus } from '../../core/money';
 import type { DoctorSummary } from '../../core/clinical';
-import { type DailyPayment, type DailyPaymentInput, type DailyPaymentList, type PaymentMethod, MAX_SIGNATURE_BYTES, type Expense, type ExpenseInput, type ExpenseMonth, OTHER_COLLECTOR, type Collections, type CollectionRow, daysInclusive, MAX_SESSION_DAYS, PAYMENT_METHODS, PATIENT_STATUSES, SEXES, STAFF_STATUSES, VISIT_STATUSES, type ClinicProfile, type Invoice, type InvoiceInput, type Patient, type PatientList, type PatientProfile, type PatientRow, type Payment, type Prescription, type PrescriptionInput, type RxImage, type StaffMark, type StaffMarkInput, type StaffMember, type StaffMonth, type StaffStatus, type StaffWeek, type Visit, type VisitWeek, type VisitStatus } from '../../core/clinical';
+import { type BookSync, MAX_PROOF_BYTES, type DailyPayment, type DailyPaymentInput, type DailyPaymentList, type PaymentMethod, MAX_SIGNATURE_BYTES, type Expense, type ExpenseInput, type ExpenseMonth, OTHER_COLLECTOR, type Collections, type CollectionRow, daysInclusive, MAX_SESSION_DAYS, PAYMENT_METHODS, PATIENT_STATUSES, SEXES, STAFF_STATUSES, VISIT_STATUSES, type ClinicProfile, type Invoice, type InvoiceInput, type Patient, type PatientList, type PatientProfile, type PatientRow, type Payment, type Prescription, type PrescriptionInput, type RxImage, type StaffMark, type StaffMarkInput, type StaffMember, type StaffMonth, type StaffStatus, type StaffWeek, type Visit, type VisitWeek, type VisitStatus } from '../../core/clinical';
 import { BackendError, type GristClient, type GristRecord } from '../grist';
 import { dayKey } from '../time';
 import { normalizePhone } from '../adapters/autopilot/shared';
@@ -30,6 +30,8 @@ const n = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : 0);
 const stamp = (v: unknown) => (typeof v === 'number' && v > 0 ? new Date(v * 1000).toISOString() : null);
 const nameKey = (x: string) => x.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
 const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
+// one amount received, from the money book (a daily payment line) or, for a clinic without the book, an invoice payment
+type Money = { id: string; date: string; patientId: string; amountPaise: number; method: PaymentMethod; doctor: string; invoiceNo: string; reference: string };
 const MAX_IMAGES_PER_RX = 6;
 
 export function sniffImage(b: Uint8Array): 'image/jpeg' | 'image/png' | null {
@@ -72,15 +74,48 @@ export class RecordsService {
     return d && (VISIT_STATUSES as readonly string[]).includes(s(f.Status)) ? { rowId: r.id, patientId: s(f.Patient_ID), date: d, status: s(f.Status) as VisitStatus, notes: s(f.Notes) } : null;
   }
 
-  // Patients with money and attendance derived from the finance and visit rows (never stored on the patient).
-  private summarise(patients: Patient[], allInvRows: GristRecord[], payRows: GristRecord[], visitRows: GristRecord[], scope?: Scope): PatientRow[] {
-    const invRows = scope?.only ? allInvRows.filter((r) => same(s(r.fields.Created_By), scope.only!)) : allInvRows;   // a doctor's dues: only the invoices they raised (their payments follow the invoice)
-    const live = new Set(invRows.filter((r) => s(r.fields.Status) !== 'void').map((r) => s(r.fields.Invoice_No)));
+  // Patients with money and attendance derived from the invoices, the money book and the visits (never stored on the patient).
+  // Billed = the patient's live invoices; paid = everything the patient paid (see ledger); owed = billed minus paid, never below zero.
+  private summarise(patients: Patient[], invoices: Invoice[], money: Money[], visitRows: GristRecord[]): PatientRow[] {
     const billed = new Map<string, number>(); const paid = new Map<string, number>(); const latest = new Map<string, string>();
-    for (const r of invRows) if (s(r.fields.Status) !== 'void') billed.set(s(r.fields.Patient_ID), (billed.get(s(r.fields.Patient_ID)) || 0) + n(r.fields.Total_Paise));
-    for (const r of payRows) if (r.fields.Voided !== true && live.has(s(r.fields.Invoice_No))) paid.set(s(r.fields.Patient_ID), (paid.get(s(r.fields.Patient_ID)) || 0) + n(r.fields.Amount_Paise));
+    for (const i of invoices) if (i.status !== 'void') billed.set(i.patientId, (billed.get(i.patientId) || 0) + i.totalPaise);
+    for (const m of money) paid.set(m.patientId, (paid.get(m.patientId) || 0) + m.amountPaise);
     for (const r of visitRows) { const v = this.toVisit(r); if (v && v.status === 'Attended' && v.date > (latest.get(v.patientId) || '')) latest.set(v.patientId, v.date); }
     return patients.map((p) => { const b = billed.get(p.patientId) || 0; const pd = paid.get(p.patientId) || 0; return { ...p, billedPaise: b, paidPaise: pd, outstandingPaise: Math.max(0, b - pd), latestVisit: latest.get(p.patientId) || null }; });
+  }
+
+  // ------------------------------------------------------------------ the money book
+  // Every rupee received. With the daily payment book (Daily_Payments) it is the book's live lines: a payment taken on an invoice is copied
+  // into it, so nothing is missed and nothing is counted twice. A clinic without the book keeps the old rule: the invoice payments.
+  private async dailyOrNull() { try { return await this.allDaily(); } catch (e) { if (e instanceof BackendError && e.status === 404) return null; throw e; } }
+  private async ledger(invoices: Invoice[]): Promise<{ book: boolean; money: Money[] }> {
+    const daily = await this.dailyOrNull();
+    if (daily) return { book: true, money: daily.filter((x) => !x.cancelled && x.date).map((x) => ({ id: x.entryId, date: x.date, patientId: x.patientId, amountPaise: x.amountPaise, method: x.method, doctor: x.doctor, invoiceNo: x.invoiceNo, reference: '' })) };
+    return { book: false, money: invoices.filter((i) => i.status !== 'void').flatMap((i) => i.payments.filter((p) => !p.voided && p.paidOn).map((p) => ({ id: p.paymentId, date: p.paidOn!, patientId: i.patientId, amountPaise: p.amountPaise, method: p.method, doctor: i.createdBy, invoiceNo: i.invoiceNo, reference: p.reference }))) };
+  }
+  // Invoices and money for one doctor (scope.only: the invoices they raised, the money they took) or for everyone.
+  private async books(scope?: Scope): Promise<{ invoices: Invoice[]; money: Money[]; book: boolean }> {
+    const all = await this.allInvoices(); const { book, money } = await this.ledger(all); const only = scope?.only;
+    return { book, invoices: only ? all.filter((i) => same(i.createdBy, only)) : all, money: only ? money.filter((m) => same(m.doctor, only)) : money };
+  }
+  private clinicianName(x: string) { return this.o.clinic().clinicians.find((c) => same(c.name, x))?.name || ''; }
+  // A payment taken on an invoice becomes a line of the money book too (linked by Payment_ID). Never fails the payment itself:
+  // a copy that could not be written is reported and made later by npm run sync-payment-book.
+  private async copyToBook(p: { paymentId: string; invoiceNo: string; patientId: string; paidOn: string; amountPaise: number; method: PaymentMethod; reference: string }, invoiceDoctor: string, idemKey: string, a: Actor, strict = false): Promise<string | null> {
+    try {
+      const daily = await this.dailyOrNull(); if (!daily) return null;
+      const have = daily.find((x) => x.paymentId === p.paymentId); if (have) return have.entryId;
+      const entryId = `DP-${pad(maxSeq(daily.map((x) => x.entryId), 'DP-') + 1)}`;
+      await this.add(DAILY_PAYMENTS, [{ Entry_ID: entryId, Paid_On: dateIn(p.paidOn), Patient_ID: p.patientId, Patient_Name: (await this.names()).get(p.patientId) || '', Amount_Paise: p.amountPaise, Method: p.method,
+        Doctor: this.clinicianName(invoiceDoctor), Notes: `Invoice ${p.invoiceNo}${p.reference ? ` · ref ${p.reference}` : ''}`.slice(0, 300), Idem_Key: idemKey, Cancelled: false, Cancel_Reason: '', Cancelled_By: '',
+        Created_At: this.ts(), Created_By: a.email, Invoice_No: p.invoiceNo, Payment_ID: p.paymentId }]);
+      await this.audit(a, 'dailypay.add', entryId, `${p.patientId} ${p.paidOn} ${p.amountPaise}p ${p.method} from ${p.paymentId}`);
+      return entryId;
+    } catch (e) {
+      if (strict) throw e;
+      console.error(`FLOW HQ: payment ${p.paymentId} is saved but was not copied into the daily payment book (${(e as Error).message}). Run npm run sync-payment-book.`);
+      return null;
+    }
   }
 
   // ------------------------------------------------------------------ patients
@@ -103,8 +138,8 @@ export class RecordsService {
   }
 
   async listPatients(q: { q?: string; status?: string; followUp?: boolean; owing?: boolean; from?: string; to?: string; sort?: string; dir?: 'asc' | 'desc'; page?: number; pageSize?: number; week?: string }, scope?: Scope): Promise<PatientList> {
-    const [pr, inv, pay, vis] = await Promise.all([this.rows(RT.patients), this.rows(RT.invoices), this.rows(RT.payments), this.rows(RT.visits)]);
-    let rows = this.summarise(pr.map((r) => this.toPatient(r)).filter((p) => p.patientId), inv, pay, vis, scope);
+    const [pr, vis, b] = await Promise.all([this.rows(RT.patients), this.rows(RT.visits), this.books(scope)]);
+    let rows = this.summarise(pr.map((r) => this.toPatient(r)).filter((p) => p.patientId), b.invoices, b.money, vis);
     const term = (q.q || '').trim().toLowerCase(); const digits = term.replace(/\D/g, '');
     if (term) rows = rows.filter((p) => p.name.toLowerCase().includes(term) || p.patientId.toLowerCase().includes(term) || p.mainComplaint.toLowerCase().includes(term) || (digits.length >= 3 && p.phone.replace(/\D/g, '').includes(digits)));
     if (q.status) rows = rows.filter((p) => p.status === q.status);
@@ -171,9 +206,9 @@ export class RecordsService {
   }
 
   private async patientRow(patientId: string, scope?: Scope): Promise<PatientRow | null> {
-    const [pr, inv, pay, vis] = await Promise.all([this.rows(RT.patients), this.rows(RT.invoices), this.rows(RT.payments), this.rows(RT.visits)]);
+    const [pr, vis, b] = await Promise.all([this.rows(RT.patients), this.rows(RT.visits), this.books(scope)]);
     const p = pr.map((r) => this.toPatient(r)).find((x) => x.patientId === patientId);
-    return p ? this.summarise([p], inv, pay, vis, scope)[0]! : null;
+    return p ? this.summarise([p], b.invoices, b.money, vis)[0]! : null;
   }
 
   async profile(patientId: string, scope?: Scope): Promise<PatientProfile | null> {
@@ -329,13 +364,13 @@ export class RecordsService {
   }
   async getInvoice(no: string, scope?: Scope): Promise<Invoice | null> { return (await this.allInvoices()).find((i) => i.invoiceNo === no && (!scope?.only || same(i.createdBy, scope.only))) || null; }
 
-  /** Money received in a month, per doctor (the doctor who raised the invoice owns its payments, as with dues). */
+  /** Money received in a month, per doctor: read from the money book (see ledger). */
   async collections(month: string, scope?: Scope): Promise<Collections> {
     if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) throw bad('invalid_month', 'Choose a month');
     const names = this.o.clinic().clinicians.map((c) => c.name).filter(Boolean);
-    const invoices = (await this.allInvoices()).filter((i) => i.status !== 'void' && (!scope?.only || same(i.createdBy, scope.only)));
-    const rows: CollectionRow[] = invoices.flatMap((i) => i.payments.filter((p) => !p.voided && p.paidOn?.startsWith(`${month}-`)).map((p) => ({ paymentId: p.paymentId, paidOn: p.paidOn!, invoiceNo: i.invoiceNo, patientId: i.patientId, patientName: i.patientName,
-      doctor: names.find((x) => same(x, i.createdBy)) || OTHER_COLLECTOR, method: p.method, reference: p.reference, amountPaise: p.amountPaise }))).sort((x, y) => (x.paidOn === y.paidOn ? (x.paymentId < y.paymentId ? -1 : 1) : x.paidOn < y.paidOn ? -1 : 1));
+    const [{ money }, pname] = await Promise.all([this.books(scope), this.names()]);
+    const rows: CollectionRow[] = money.filter((m) => m.date.startsWith(`${month}-`)).map((m) => ({ paymentId: m.id, paidOn: m.date, invoiceNo: m.invoiceNo, patientId: m.patientId, patientName: pname.get(m.patientId) || '',
+      doctor: names.find((x) => same(x, m.doctor)) || OTHER_COLLECTOR, method: m.method, reference: m.reference, amountPaise: m.amountPaise })).sort((x, y) => (x.paidOn === y.paidOn ? (x.paymentId < y.paymentId ? -1 : 1) : x.paidOn < y.paidOn ? -1 : 1));
     const doctors = (scope?.only ? [scope.only] : [...names, OTHER_COLLECTOR]).map((name) => {
       const mine = rows.filter((r) => same(r.doctor, name)); const byMethod: Collections['doctors'][number]['byMethod'] = {};
       for (const r of mine) byMethod[r.method] = (byMethod[r.method] || 0) + r.amountPaise;
@@ -392,9 +427,10 @@ export class RecordsService {
     if (!validDate(paidOn)) throw bad('invalid_date', 'Enter a valid payment date');
     if (paidOn > this.today()) throw bad('future_date', 'The payment date cannot be in the future');
   }
-  private async recordPayment(invoiceNo: string, p: NonNullable<InvoiceInput['payment']>, idemKey: string, a: Actor): Promise<void> {
+  // copy = false when the caller writes the money book line itself (settling an invoice from Daily payments)
+  private async recordPayment(invoiceNo: string, p: NonNullable<InvoiceInput['payment']>, idemKey: string, a: Actor, copy = true): Promise<string> {
     const pays = await this.rows(RT.payments);
-    if (pays.some((r) => r.fields.Idem_Key === idemKey)) return;
+    const again = pays.find((r) => r.fields.Idem_Key === idemKey); if (again) return s(again.fields.Payment_ID);
     const inv = await this.getInvoice(invoiceNo);
     if (!inv) throw bad('not_found', 'Invoice not found', 404);
     if (inv.status === 'void') throw bad('invoice_void', 'This invoice has been voided', 409);
@@ -402,6 +438,8 @@ export class RecordsService {
     const paymentId = `PAY-${pad(maxSeq(pays.map((r) => r.fields.Payment_ID), 'PAY-') + 1)}`;
     await this.add(RT.payments, [{ Payment_ID: paymentId, Invoice_No: invoiceNo, Patient_ID: inv.patientId, Paid_On: dateIn(p.paidOn), Amount_Paise: p.amountPaise, Method: p.method, Reference: p.reference.trim(), Notes: '', Voided: false, Void_Reason: '', Idem_Key: idemKey, Created_At: this.ts(), Created_By: a.name }]);
     await this.audit(a, 'payment.add', paymentId, `${invoiceNo} ${p.amountPaise}p ${p.method}`);
+    if (copy) await this.copyToBook({ paymentId, invoiceNo, patientId: inv.patientId, paidOn: p.paidOn, amountPaise: p.amountPaise, method: p.method, reference: p.reference.trim() }, inv.createdBy, `${idemKey}-book`, a);
+    return paymentId;
   }
   addPayment(invoiceNo: string, p: NonNullable<InvoiceInput['payment']> & { idemKey: string }, a: Actor, scope?: Scope): Promise<Invoice> {
     return this.lock.run(async () => { if (p.idemKey.length < 8) throw bad('invalid', 'Missing duplicate-submission key'); if (!(await this.getInvoice(invoiceNo, scope))) throw bad('not_found', 'Invoice not found', 404); await this.recordPayment(invoiceNo, p, p.idemKey, a); return (await this.getInvoice(invoiceNo))!; });
@@ -415,6 +453,11 @@ export class RecordsService {
       if (row.fields.Voided === true) throw bad('already_void', 'This payment is already voided', 409);
       await this.patch(RT.payments, row.id, { Voided: true, Void_Reason: reason.trim().slice(0, 300) });
       await this.audit(a, 'payment.void', paymentId, s(row.fields.Invoice_No));
+      const copy = (await this.dailyOrNull())?.find((x) => x.paymentId === paymentId && !x.cancelled);   // its line in the money book goes with it
+      if (copy) {
+        await this.patch(DAILY_PAYMENTS, copy.rowId, { Cancelled: true, Cancel_Reason: `Invoice payment voided: ${reason.trim()}`.slice(0, 300), Cancelled_By: a.email, Cancelled_At: this.ts() });
+        await this.audit(a, 'dailypay.cancel', copy.entryId, `${paymentId} voided`);
+      }
       return (await this.getInvoice(s(row.fields.Invoice_No)))!;
     });
   }
@@ -439,16 +482,17 @@ export class RecordsService {
     const R = [1, 7, 30].includes(daysIn) ? daysIn : 7;
     const today = this.today(); const from = addDays(today, -(R - 1)); const prevTo = addDays(from, -1); const prevFrom = addDays(from, -R);
     const [pr, vis, allInv, allRx] = await Promise.all([this.rows(RT.patients), this.rows(RT.visits), this.allInvoices(), this.latestRx()]);
+    const { money: allMoney } = await this.ledger(allInv);
     const invoices = scope?.only ? allInv.filter((i) => same(i.createdBy, scope.only!)) : allInv;
+    const money = scope?.only ? allMoney.filter((m) => same(m.doctor, scope.only!)) : allMoney;
     const rx = scope?.only ? allRx.filter((x) => same(x.treatingPhysio, scope.only!)) : allRx;
     const patients = pr.map((r) => this.toPatient(r)).filter((p) => p.patientId);
     const name = new Map(patients.map((p) => [p.patientId, p.name]));
     const visits = vis.map((r) => this.toVisit(r)).filter((v): v is NonNullable<typeof v> => !!v);
     const live = invoices.filter((i) => i.status !== 'void');
-    const pays = live.flatMap((i) => i.payments).filter((p) => !p.voided && p.paidOn);
     const inR = (d: string | null | undefined, a: string, b: string) => !!d && d >= a && d <= b;
     // earliest date anything was recorded: a "previous period" only exists if the records reach back before it ended
-    const dates = [...patients.map((p) => p.registeredOn), ...visits.map((v) => v.date), ...live.map((i) => i.date), ...pays.map((p) => p.paidOn), ...rx.map((x) => x.rxDate)].filter((d): d is string => !!d);
+    const dates = [...patients.map((p) => p.registeredOn), ...visits.map((v) => v.date), ...live.map((i) => i.date), ...money.map((m) => m.date), ...rx.map((x) => x.rxDate)].filter((d): d is string => !!d);
     const first = dates.length ? dates.reduce((m, d) => (d < m ? d : m)) : null;
     const hasPrev = !!first && first <= prevTo;
     const days7 = Array.from({ length: 7 }, (_, i) => addDays(today, i - 6));
@@ -459,15 +503,22 @@ export class RecordsService {
     const visitsIn = count(attended, (v) => v.date);
     const newIn = count(patients, (p) => p.registeredOn);
     const rxIn = count(rx, (x) => x.rxDate);
-    const paidIn = sum(pays, (p) => p.paidOn, (p) => p.amountPaise);
-    const owedAt = (d: string) => Math.max(0, live.filter((i) => (i.date || '') <= d).reduce((t, i) => t + i.totalPaise, 0) - pays.filter((p) => (p.paidOn || '') <= d).reduce((t, p) => t + p.amountPaise, 0));
+    const paidIn = sum(money, (m) => m.date, (m) => m.amountPaise);
+    // what each patient still owes (on a day, or now): their invoices minus everything they paid, never below zero
+    const owedBy = (inv: Invoice[], mon: Money[], d?: string) => {
+      const bal = new Map<string, number>();
+      for (const i of inv) if (i.status !== 'void' && (!d || (i.date || '') <= d)) bal.set(i.patientId, (bal.get(i.patientId) || 0) + i.totalPaise);
+      for (const m of mon) if (!d || m.date <= d) bal.set(m.patientId, (bal.get(m.patientId) || 0) - m.amountPaise);
+      return new Map([...bal].filter(([, v]) => v > 0));
+    };
+    const totalOf = (mp: Map<string, number>) => [...mp.values()].reduce((t, v) => t + v, 0);
+    const owedAt = (d: string) => totalOf(owedBy(live, money, d));
     const daily = (f: (a: string, b: string) => number) => days7.map((d) => f(d, d));
     const active = patients.filter((p) => p.status === 'Active');
     const horizon = addDays(today, 3);
     const due = active.filter((p) => p.followUpOn && p.followUpOn <= horizon).sort((x, y) => ((x.followUpOn || '') < (y.followUpOn || '') ? -1 : 1));
     const dueNow = due.filter((p) => (p.followUpOn || '') <= today);
-    const owingBy = new Map<string, number>();
-    for (const i of live) if (i.balancePaise > 0) owingBy.set(i.patientId, (owingBy.get(i.patientId) || 0) + i.balancePaise);
+    const owingBy = owedBy(live, money);
     const dayDiff = (d: string) => Math.round((Date.parse(`${today}T00:00:00Z`) - Date.parse(`${d}T00:00:00Z`)) / 86400000);
     const todays = visits.filter((v) => v.date === today);
     const span = Math.max(7, R);
@@ -476,10 +527,11 @@ export class RecordsService {
     if (breakdown) {   // admin: each doctor's dues, collections and prescriptions side by side; whatever no doctor raised (front desk / admin) is its own line
       const names = this.o.clinic().clinicians.map((c) => c.name).filter(Boolean);
       const liveAll = allInv.filter((i) => i.status !== 'void');
+      const label = (x: string) => names.find((y) => same(y, x)) || '';
       const lines = [...names, ''].map((nm) => {
-        const mine = liveAll.filter((i) => (names.find((x) => same(x, i.createdBy)) || '') === nm);
-        return { name: nm || 'Other (front desk / admin)', outstandingPaise: mine.reduce((t, i) => t + i.balancePaise, 0),
-          collectedPaise: mine.flatMap((i) => i.payments).filter((p) => !p.voided && inR(p.paidOn, from, today)).reduce((t, p) => t + p.amountPaise, 0),
+        const mine = liveAll.filter((i) => label(i.createdBy) === nm); const mon = allMoney.filter((m) => label(m.doctor) === nm);
+        return { name: nm || 'Other (front desk / admin)', outstandingPaise: totalOf(owedBy(mine, mon)),
+          collectedPaise: mon.filter((m) => inR(m.date, from, today)).reduce((t, m) => t + m.amountPaise, 0),
           prescriptions: allRx.filter((x) => (nm ? same(x.treatingPhysio, nm) : !names.some((m) => same(m, x.treatingPhysio))) && inR(x.rxDate, from, today)).length };
       });
       byDoctor = lines.filter((l, i) => i < names.length || l.outstandingPaise || l.collectedPaise || l.prescriptions);
@@ -493,7 +545,7 @@ export class RecordsService {
         newPatients: { value: newIn(from, today), previous: prev(newIn), series: daily(newIn) },
         prescriptions: { value: rxIn(from, today), previous: prev(rxIn), series: daily(rxIn) },
         collected: { value: paidIn(from, today), previous: prev(paidIn), series: daily(paidIn) },
-        outstanding: { value: [...owingBy.values()].reduce((t, v) => t + v, 0), previous: hasPrev ? owedAt(prevTo) : null, series: days7.map(owedAt) },
+        outstanding: { value: totalOf(owingBy), previous: hasPrev ? owedAt(prevTo) : null, series: days7.map(owedAt) },
         visits: { value: visitsIn(from, today), previous: prev(visitsIn), series: daily(visitsIn) },
       },
       collectedTodayPaise: paidIn(today, today),
@@ -738,29 +790,33 @@ export class RecordsService {
   }
 
   // ------------------------------------------------------------------ daily payments (optional table Daily_Payments)
-  // Money taken from a patient day by day without an invoice. Kept apart from Invoices / Payments: never part of the invoice totals,
-  // Monthly collections or the register's dues, so an invoice made later does not count it twice. Only added to; a wrong line is cancelled.
-  // A doctor's login records under its own name and sees only its own lines (scope.only), like the invoice money.
-  private toDaily(r: GristRecord): Omit<DailyPayment, 'canCancel'> & { rowId: number; idemKey: string; createdDay: string } {
-    const f = r.fields; const at = n(f.Created_At);
+  // The money book: one line each time a patient pays. Lines entered here, and a copy of every payment taken on an invoice (linked by
+  // Invoice_No / Payment_ID). Only ever added to; a wrong line is cancelled. A doctor's login records under its own name and sees only its own lines.
+  private toDaily(r: GristRecord): Omit<DailyPayment, 'canCancel' | 'canAddProof' | 'hasProof'> & { rowId: number; idemKey: string; createdDay: string; proofId: number | null; proofMime: string } {
+    const f = r.fields; const at = n(f.Created_At); const file = f.Proof_File;
     return { rowId: r.id, idemKey: s(f.Idem_Key), createdDay: at ? dayKey(at * 1000, this.o.tz) : '', entryId: s(f.Entry_ID), date: dateOut(f.Paid_On) || '', patientId: s(f.Patient_ID), patientName: s(f.Patient_Name),
       amountPaise: n(f.Amount_Paise), method: ((PAYMENT_METHODS as readonly string[]).includes(s(f.Method)) ? s(f.Method) : 'Other') as PaymentMethod, doctor: s(f.Doctor), notes: s(f.Notes),
-      cancelled: f.Cancelled === true, cancelReason: s(f.Cancel_Reason), cancelledBy: s(f.Cancelled_By), cancelledAt: stamp(f.Cancelled_At), createdBy: s(f.Created_By), createdAt: stamp(f.Created_At) };
+      cancelled: f.Cancelled === true, cancelReason: s(f.Cancel_Reason), cancelledBy: s(f.Cancelled_By), cancelledAt: stamp(f.Cancelled_At), createdBy: s(f.Created_By), createdAt: stamp(f.Created_At),
+      invoiceNo: s(f.Invoice_No), paymentId: s(f.Payment_ID), proofId: Array.isArray(file) && typeof file[1] === 'number' ? file[1] : null, proofMime: s(f.Proof_Mime) === 'image/png' ? 'image/png' : 'image/jpeg' };
   }
-  // an admin may cancel any line; whoever entered a line may cancel it on the day they entered it (a slip of the finger), never later
-  private mayCancelDaily(x: { cancelled: boolean; createdBy: string; createdDay: string }, a: Actor) { return !x.cancelled && (a.role === 'admin' || (same(x.createdBy, a.email) && x.createdDay === this.today())); }
+  // an admin may change any line; whoever entered a line may, on the day they entered it (a slip of the finger), never later
+  private mayEditDaily(x: { cancelled: boolean; createdBy: string; createdDay: string }, a: Actor) { return !x.cancelled && (a.role === 'admin' || (same(x.createdBy, a.email) && x.createdDay === this.today())); }
+  // cancelling a line that settles an invoice also voids that invoice payment, which only an admin may do
+  private mayCancelDaily(x: { cancelled: boolean; createdBy: string; createdDay: string; paymentId: string }, a: Actor) { return this.mayEditDaily(x, a) && (!x.paymentId || a.role === 'admin'); }
   private publicDaily(x: ReturnType<RecordsService['toDaily']>, a: Actor, name?: string): DailyPayment {
-    const { rowId: _r, idemKey: _k, createdDay: _d, ...d } = x; void _r; void _k; void _d;
-    return { ...d, patientName: name || d.patientName, canCancel: this.mayCancelDaily(x, a) };
+    const { rowId: _r, idemKey: _k, createdDay: _d, proofId, proofMime: _m, ...d } = x; void _r; void _k; void _d; void _m;
+    return { ...d, patientName: name || d.patientName, hasProof: proofId !== null, canCancel: this.mayCancelDaily(x, a), canAddProof: this.mayEditDaily(x, a) };
   }
   private async allDaily() { return (await this.rows(DAILY_PAYMENTS)).filter((r) => s(r.fields.Entry_ID)).map((r) => this.toDaily(r)); }
 
-  /** One calendar month (YYYY-MM, default this month), or with patientId every line of that patient. Oldest first. */
-  async dailyPayments(q: { month?: string; patientId?: string }, a: Actor, scope?: Scope): Promise<DailyPaymentList> {
+  /** One calendar month (YYYY-MM, default this month), a date range of up to 62 days (from / to: a day or a week), or with patientId every line of that patient. Oldest first. */
+  async dailyPayments(q: { month?: string; from?: string; to?: string; patientId?: string }, a: Actor, scope?: Scope): Promise<DailyPaymentList> {
     const patientId = (q.patientId || '').trim();
-    const month = patientId ? null : /^\d{4}-(0[1-9]|1[0-2])$/.test(q.month || '') ? q.month! : this.today().slice(0, 7);
+    const from = q.from || ''; const to = q.to || '';
+    const ranged = !patientId && validDate(from) && validDate(to) && from <= to && daysInclusive(from, to) <= 62;
+    const month = patientId || ranged ? null : /^\d{4}-(0[1-9]|1[0-2])$/.test(q.month || '') ? q.month! : this.today().slice(0, 7);
     const [all, names] = await Promise.all([this.allDaily(), this.names()]);
-    const rows = all.filter((x) => (patientId ? x.patientId === patientId : x.date.startsWith(`${month}-`)) && (!scope?.only || same(x.doctor, scope.only)))
+    const rows = all.filter((x) => (patientId ? x.patientId === patientId : ranged ? x.date >= from && x.date <= to : x.date.startsWith(`${month}-`)) && (!scope?.only || same(x.doctor, scope.only)))
       .sort((x, y) => (x.date === y.date ? (x.entryId < y.entryId ? -1 : 1) : x.date < y.date ? -1 : 1));
     const live = rows.filter((x) => !x.cancelled);
     const byMethod: DailyPaymentList['byMethod'] = {};
@@ -774,14 +830,14 @@ export class RecordsService {
         doctors.push({ name: nm, count: mine.length, amountPaise: mine.reduce((t, x) => t + x.amountPaise, 0) });
       }
     }
-    return { month, patientId: patientId || null, today: this.today(), totalPaise: live.reduce((t, x) => t + x.amountPaise, 0), count: live.length, byMethod, doctors,
+    return { month, from: ranged ? from : null, to: ranged ? to : null, patientId: patientId || null, today: this.today(), totalPaise: live.reduce((t, x) => t + x.amountPaise, 0), count: live.length, byMethod, doctors,
       rows: rows.map((x) => this.publicDaily(x, a, names.get(x.patientId))) };
   }
 
-  addDailyPayment(i: DailyPaymentInput, a: Actor): Promise<{ payment: DailyPayment; duplicate: boolean }> {
+  addDailyPayment(i: DailyPaymentInput, a: Actor, scope?: Scope): Promise<{ payment: DailyPayment; duplicate: boolean }> {
     return this.lock.run(async () => {
       const notes = i.notes.replace(/\s+/g, ' ').trim();
-      const doctor = a.clinician || (i.doctor || '').trim();   // a doctor's login always records under its own name
+      let doctor = a.clinician || (i.doctor || '').trim();   // a doctor's login always records under its own name
       if (i.idemKey.length < 8) throw bad('invalid', 'Missing duplicate-submission key');
       if (!validDate(i.date) || i.date < '2000-01-01') throw bad('invalid_date', 'Enter a valid date');
       if (i.date > this.today()) throw bad('future_date', 'The payment date cannot be in the future');
@@ -796,11 +852,22 @@ export class RecordsService {
       }
       const patient = patients.find((r) => s(r.fields.Patient_ID) === i.patientId && i.patientId);
       if (!patient) throw bad('unknown_patient', 'Choose a registered patient');
+      // settling an invoice: the same money is also recorded as a payment on that invoice, so the invoice shows Paid and nothing is counted twice
+      let link: { Invoice_No: string; Payment_ID: string } | null = null;
+      if (i.settleInvoice) {
+        const inv = await this.getInvoice(i.settleInvoice.trim(), scope);
+        if (!inv || inv.patientId !== i.patientId) throw bad('unknown_invoice', "That invoice is not one of this patient's", 404);
+        if (inv.status === 'void') throw bad('invoice_void', 'This invoice has been voided', 409);
+        if (i.amountPaise > inv.balancePaise) throw bad('overpayment', `The amount is more than the balance due on ${inv.invoiceNo}`);
+        const paymentId = await this.recordPayment(inv.invoiceNo, { amountPaise: i.amountPaise, method: i.method, reference: '', paidOn: i.date }, `${i.idemKey}-inv`, a, false);
+        link = { Invoice_No: inv.invoiceNo, Payment_ID: paymentId };
+        doctor = this.clinicianName(inv.createdBy) || doctor;   // the money follows the invoice's doctor, as its dues do
+      }
       const entryId = `DP-${pad(maxSeq(all.map((x) => x.entryId), 'DP-') + 1)}`;
       const fields = { Entry_ID: entryId, Paid_On: dateIn(i.date), Patient_ID: i.patientId, Patient_Name: s(patient.fields.Name), Amount_Paise: i.amountPaise, Method: i.method, Doctor: doctor, Notes: notes, Idem_Key: i.idemKey,
-        Cancelled: false, Cancel_Reason: '', Cancelled_By: '', Created_At: this.ts(), Created_By: a.email };
+        Cancelled: false, Cancel_Reason: '', Cancelled_By: '', Created_At: this.ts(), Created_By: a.email, ...(link || {}) };   // the link columns are written only when there is a link
       await this.add(DAILY_PAYMENTS, [fields]);
-      await this.audit(a, 'dailypay.add', entryId, `${i.patientId} ${i.date} ${i.amountPaise}p ${i.method}`);
+      await this.audit(a, 'dailypay.add', entryId, `${i.patientId} ${i.date} ${i.amountPaise}p ${i.method}${link ? ` settles ${link.Invoice_No}` : ''}`);
       return { payment: this.publicDaily(this.toDaily({ id: 0, fields }), a), duplicate: false };
     });
   }
@@ -810,12 +877,72 @@ export class RecordsService {
       const x = (await this.allDaily()).find((e) => e.entryId === entryId && (!scope?.only || same(e.doctor, scope.only)));
       if (!x) throw bad('not_found', 'Payment not found', 404);
       if (x.cancelled) throw bad('already_cancelled', 'This payment is already cancelled', 409);
-      if (!this.mayCancelDaily(x, a)) throw bad('forbidden', 'Only an admin can cancel this payment (you can cancel your own only on the day you entered it)', 403);
+      if (!this.mayCancelDaily(x, a)) throw bad('forbidden', x.paymentId && this.mayEditDaily(x, a) ? `Only an admin can cancel this payment: it settles invoice ${x.invoiceNo}` : 'Only an admin can cancel this payment (you can cancel your own only on the day you entered it)', 403);
       if (reason.trim().length < 3) throw bad('reason_required', 'Give a reason');
       const fields = { Cancelled: true, Cancel_Reason: reason.trim().slice(0, 300), Cancelled_By: a.email, Cancelled_At: this.ts() };
       await this.patch(DAILY_PAYMENTS, x.rowId, fields);
       await this.audit(a, 'dailypay.cancel', entryId, `${x.patientId} ${x.date} ${x.amountPaise}p`);
+      if (x.paymentId) {   // the invoice payment it stands for goes too, so the invoice shows the balance again
+        const pay = (await this.rows(RT.payments)).find((r) => r.fields.Payment_ID === x.paymentId && r.fields.Voided !== true);
+        if (pay) { await this.patch(RT.payments, pay.id, { Voided: true, Void_Reason: `Daily payment ${entryId} cancelled: ${reason.trim()}`.slice(0, 300) }); await this.audit(a, 'payment.void', x.paymentId, `${x.invoiceNo} with ${entryId}`); }
+      }
       return this.publicDaily({ ...x, ...{ cancelled: true, cancelReason: fields.Cancel_Reason, cancelledBy: a.email, cancelledAt: stamp(fields.Cancelled_At) } }, a);
+    });
+  }
+
+  // A photo of the payment (UPI screen, cheque, receipt), optional. Stored in the clinic's Grist like the prescription photos; replacing keeps the old file in the doc.
+  addDailyProof(entryId: string, bytes: Uint8Array, a: Actor, scope?: Scope): Promise<DailyPayment> {
+    return this.lock.run(async () => {
+      const x = (await this.allDaily()).find((e) => e.entryId === entryId && (!scope?.only || same(e.doctor, scope.only)));
+      if (!x) throw bad('not_found', 'Payment not found', 404);
+      if (!this.mayEditDaily(x, a)) throw bad('forbidden', x.cancelled ? 'This payment is cancelled' : 'Only an admin can add a photo to this payment (you can add one to your own on the day you entered it)', 403);
+      if (bytes.length === 0) throw bad('invalid_file', 'The photo is empty');
+      if (bytes.length > MAX_PROOF_BYTES) throw bad('file_too_large', 'The photo is larger than 5 MB', 413);
+      const mime = sniffImage(bytes);
+      if (!mime) throw bad('invalid_file_type', 'Only JPEG or PNG photos can be attached', 415);
+      const att = await this.grist.uploadAttachment(this.docId, `${entryId}-${Date.now()}.${mime === 'image/png' ? 'png' : 'jpg'}`, mime, bytes);
+      await this.patch(DAILY_PAYMENTS, x.rowId, { Proof_File: ['L', att], Proof_Mime: mime });
+      await this.audit(a, 'dailypay.proof', entryId, x.proofId ? 'replaced' : 'added');
+      return this.publicDaily({ ...x, proofId: att, proofMime: mime }, a, (await this.names()).get(x.patientId));
+    });
+  }
+  async readDailyProof(entryId: string, scope?: Scope): Promise<{ bytes: Uint8Array; mime: string } | null> {
+    const x = (await this.allDaily()).find((e) => e.entryId === entryId && (!scope?.only || same(e.doctor, scope.only)));
+    if (!x || x.proofId === null) return null;
+    return { bytes: (await this.grist.downloadAttachment(this.docId, x.proofId)).bytes, mime: x.proofMime };
+  }
+
+  // One-time (and repeatable) catch-up: copy every invoice payment that has no line in the money book yet. A payment that looks already entered by hand
+  // (same patient, same day, same amount, not linked) is SKIPPED and listed, unless its Payment_ID is in `include`. Copies whose invoice payment was voided
+  // since are cancelled. Dry run unless apply. Safe to run again: a payment already linked is never copied twice.
+  syncPaymentBook(apply: boolean, a: Actor, include: string[] = []): Promise<BookSync> {
+    return this.lock.run(async () => {
+      const daily = await this.dailyOrNull();
+      if (!daily) throw bad('no_book', 'This clinic has no Daily_Payments table yet (run provision-records first)', 409);
+      const invoices = await this.allInvoices();
+      const linked = new Set(daily.map((x) => x.paymentId).filter(Boolean));
+      const byHand = daily.filter((x) => !x.cancelled && !x.paymentId); const used = new Set<string>();
+      const pays = invoices.filter((i) => i.status !== 'void').flatMap((i) => i.payments.filter((p) => !p.voided && p.paidOn).map((p) => ({ p, i })))
+        .sort((x, y) => (x.p.paidOn === y.p.paidOn ? (x.p.paymentId < y.p.paymentId ? -1 : 1) : x.p.paidOn! < y.p.paidOn! ? -1 : 1));
+      const out: BookSync = { applied: apply, copy: [], skipped: [], cancel: [], alreadyLinked: 0 };
+      const todo: typeof pays = [];
+      for (const { p, i } of pays) {
+        if (linked.has(p.paymentId)) { out.alreadyLinked++; continue; }
+        const twin = byHand.find((x) => !used.has(x.entryId) && x.patientId === i.patientId && x.date === p.paidOn && x.amountPaise === p.amountPaise);
+        if (twin && !include.includes(p.paymentId)) { used.add(twin.entryId); out.skipped.push({ paymentId: p.paymentId, invoiceNo: i.invoiceNo, patientId: i.patientId, date: p.paidOn!, amountPaise: p.amountPaise, looksLike: twin.entryId }); continue; }
+        out.copy.push({ paymentId: p.paymentId, invoiceNo: i.invoiceNo, patientId: i.patientId, date: p.paidOn!, amountPaise: p.amountPaise, method: p.method }); todo.push({ p, i });
+      }
+      const livePay = new Set(pays.map((x) => x.p.paymentId));
+      for (const x of daily) if (x.paymentId && !x.cancelled && !livePay.has(x.paymentId)) out.cancel.push({ entryId: x.entryId, paymentId: x.paymentId });
+      if (apply) {
+        for (const { p, i } of todo) await this.copyToBook({ paymentId: p.paymentId, invoiceNo: i.invoiceNo, patientId: i.patientId, paidOn: p.paidOn!, amountPaise: p.amountPaise, method: p.method, reference: p.reference }, i.createdBy, `sync-${p.paymentId}`, a, true);
+        for (const c of out.cancel) {
+          const x = daily.find((d) => d.entryId === c.entryId)!;
+          await this.patch(DAILY_PAYMENTS, x.rowId, { Cancelled: true, Cancel_Reason: 'Invoice payment voided', Cancelled_By: a.email, Cancelled_At: this.ts() });
+          await this.audit(a, 'dailypay.cancel', c.entryId, `${c.paymentId} voided`);
+        }
+      }
+      return out;
     });
   }
 }

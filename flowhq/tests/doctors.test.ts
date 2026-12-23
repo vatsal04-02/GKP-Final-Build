@@ -7,7 +7,7 @@ import { memoryGrist } from '../src/server/grist';
 import { ProfileStore } from '../src/server/profiles';
 import { createAutopilotAdapter } from '../src/server/adapters/autopilot';
 import { demoDocs } from '../src/server/demo/fixtures';
-import { RECORD_TABLE_NAMES, colNames } from '../src/server/records/schema';
+import { DAILY_PAYMENTS, DAILY_PAYMENT_COLUMNS, RECORD_TABLE_NAMES, colNames } from '../src/server/records/schema';
 import { loadClinicConfig } from '../src/server/clinic';
 
 const NOW = Date.UTC(2026, 9, 7, 6, 30);
@@ -23,9 +23,10 @@ beforeAll(async () => {
   const d = demoDocs(NOW);
   const physioDoc = d.docs.REGISTRY!.Clinics!.find((r) => r.fields.Clinic_Slug === 'demo-physio')!.fields.Grist_Doc_ID as string;
   for (const t of RECORD_TABLE_NAMES) d.docs[physioDoc]![t] = [];
+  d.docs[physioDoc]![DAILY_PAYMENTS] = [];   // an empty money book: every payment below lands in it
   const clinic = loadClinicConfig('config/clinic.json');
-  const mem = memoryGrist(d.docs, { columns: Object.fromEntries(RECORD_TABLE_NAMES.map((t) => [t, colNames(t)])) });
-  const adapter = createAutopilotAdapter({ gristBaseUrl: 'http://memory', gristApiKey: 'k', registryDocId: 'REGISTRY', timezone: 'Asia/Kolkata', locale: 'en-IN', currency: 'INR', fetchImpl: mem, clinic, cacheMs: 0 });
+  const mem = memoryGrist(d.docs, { columns: { ...Object.fromEntries(RECORD_TABLE_NAMES.map((t) => [t, colNames(t)])), [DAILY_PAYMENTS]: DAILY_PAYMENT_COLUMNS.map(([c]) => c) } });
+  const adapter = createAutopilotAdapter({ gristBaseUrl: 'http://memory', gristApiKey: 'k', registryDocId: 'REGISTRY', timezone: 'Asia/Kolkata', locale: 'en-IN', currency: 'INR', fetchImpl: mem, clinic, cacheMs: 0, now: () => NOW });   // a fixed clock: the payments below are dated around NOW
   const h = hashPassword(PW);
   const users: UserRecord[] = [
     { email: 'owner@test', name: 'Owner', role: 'admin', workspaces: ['*'], passwordHash: h },

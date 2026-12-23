@@ -102,16 +102,28 @@ export interface ExpenseInput { date: string; spentOn: string; amountPaise: numb
 export interface DailyPayment {
   entryId: string; date: string; patientId: string; patientName: string; amountPaise: number; method: PaymentMethod; doctor: string; notes: string;
   cancelled: boolean; cancelReason: string; cancelledBy: string; cancelledAt: string | null; createdBy: string; createdAt: string | null;
-  canCancel: boolean;   // for the person looking: an admin always; whoever entered it, on the day they entered it
+  invoiceNo: string; paymentId: string;   // set when this money settles an invoice (taken on the invoice, or "settle invoice" here): the two stay linked
+  hasProof: boolean;                      // a photo of the payment (UPI screen, cheque, receipt) is attached
+  canCancel: boolean;   // for the person looking: an admin always; whoever entered it, on the day they entered it (a line linked to an invoice: admin only)
+  canAddProof: boolean; // the same people may attach or replace the photo
 }
-// One month, or one patient's whole history. Every total leaves cancelled lines out.
+// One month, a date range (a day or a week), or one patient's whole history. Every total leaves cancelled lines out.
 export interface DailyPaymentList {
-  month: string | null; patientId: string | null; today: string; totalPaise: number; count: number;
+  month: string | null; from: string | null; to: string | null; patientId: string | null; today: string; totalPaise: number; count: number;
   byMethod: Partial<Record<PaymentMethod, number>>;
   doctors: Array<{ name: string; count: number; amountPaise: number }>;   // per doctor; empty for a doctor's own login
   rows: DailyPayment[];                                                     // oldest first
 }
-export interface DailyPaymentInput { date: string; patientId: string; amountPaise: number; method: PaymentMethod; notes: string; doctor?: string; idemKey: string }
+export interface DailyPaymentInput { date: string; patientId: string; amountPaise: number; method: PaymentMethod; notes: string; doctor?: string; idemKey: string; settleInvoice?: string }   // settleInvoice: also record it as a payment on that invoice
+export const MAX_PROOF_BYTES = 5 * 1024 * 1024;   // a payment photo; the page shrinks it on the phone first (normally well under 1 MB)
+// What copying the invoice payments into the daily payment book would do (or did). Dry run unless applied.
+export interface BookSync {
+  applied: boolean;
+  copy: Array<{ paymentId: string; invoiceNo: string; patientId: string; date: string; amountPaise: number; method: PaymentMethod }>;
+  skipped: Array<{ paymentId: string; invoiceNo: string; patientId: string; date: string; amountPaise: number; looksLike: string }>;   // looksLike: the daily line it seems to be already
+  cancel: Array<{ entryId: string; paymentId: string }>;   // copies whose invoice payment was voided later
+  alreadyLinked: number;
+}
 
 export interface PatientProfile { patient: PatientRow; prescriptions: Prescription[]; invoices: Invoice[]; payments: Payment[]; visits: Visit[] }
 

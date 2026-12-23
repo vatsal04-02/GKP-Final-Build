@@ -11,6 +11,7 @@ import { Page } from '../components/layout/Shell';
 import { Facts, AddButton, Avatar, Badge, Button, Card, FilterChip, Input, Segmented, Select, Textarea } from '../components/ui/primitives';
 import { Drawer, EmptyState, ErrorState, Modal, Sheet, SkeletonRows, useToast } from '../components/ui/feedback';
 import { initials } from '../lib/format';
+import { useDailyPayments } from './DailyPayments';
 import { csvCell, Field, PaymentBadge, errText, fdate, rs, useDebounced, useToday } from './common';
 import { RegisterPrint } from './RegisterPrint';
 
@@ -284,7 +285,9 @@ export function PatientForm({ open, onClose, onSaved, patient }: { open: boolean
 
 // ---------------------------------------------------------------- the patient's record
 function Profile({ id }: { id: string }) {
-  const { ws } = useWs();
+  const { ws, has } = useWs();
+  const book = has('daily_payments');   // the money book: every payment this patient made, entered there or taken on an invoice
+  const paidList = useDailyPayments({ patient: book ? id : '' });
   const qc = useQueryClient(); const toast = useToast(); const today = useToday();
   const [tab, setTab] = useState<'overview' | 'rx' | 'billing' | 'visits'>('overview'); const [editing, setEditing] = useState(false);
   const q = useQuery({ queryKey: ['patient', ws.id, id], queryFn: () => api<PatientProfile>(wsPath(ws.id, `/patients/${id}`)) });
@@ -313,11 +316,18 @@ function Profile({ id }: { id: string }) {
           { title: 'Personal', items: [{ k: 'Age / sex', v: [p.age, p.sex].filter(Boolean).join(' · '), order: 1 }, { k: 'Address', v: p.address, order: 3 }, { k: 'Occupation', v: p.occupation, order: 5 }, { k: 'Referred by', v: p.referredBy, order: 4 }] },
         ]} />}
         {tab === 'rx' && (prescriptions.length ? <ul className="divide-y divide-line/70 rounded-xl border border-line">{prescriptions.map((r) => <li key={r.rxId}><Link to={`/w/${ws.id}/prescriptions/${r.rxId}`} className="flex items-center justify-between gap-3 px-3.5 py-2.5 hover:bg-surface-2"><span><span className="font-medium">{r.rxId}</span> · {fdate(r.rxDate)}<span className="block text-[13px] text-muted">{r.diagnosis || 'No diagnosis recorded'}</span></span><span className="text-[12px] text-muted">{r.images.length ? `${r.images.length} photo${r.images.length > 1 ? 's' : ''} · ` : ''}v{r.version}</span></Link></li>)}</ul> : <p className="text-sm text-fg-2">No prescriptions yet.</p>)}
-        {tab === 'billing' && (invoices.length ? (
+        {tab === 'billing' && (
           <div className="space-y-4">
-            <ul className="divide-y divide-line/70 rounded-xl border border-line">{invoices.map((i) => <li key={i.invoiceNo}><Link to={`/w/${ws.id}/invoices/${i.invoiceNo}`} className="flex items-center justify-between gap-3 px-3.5 py-2.5 hover:bg-surface-2"><span><span className="font-medium">{i.invoiceNo}</span> · {fdate(i.date)}<span className="block text-[13px] text-muted">{i.lines.map((l) => l.description).join(', ')}</span></span><span className="flex items-center gap-2"><span className="num text-[13px]">{rs(i.totalPaise)}</span><PaymentBadge status={i.paymentStatus} /></span></Link></li>)}</ul>
-            <div><div className="label mb-1.5">Payment history</div>{payments.length ? <table className="w-full text-[13px]"><tbody>{payments.map((x) => <tr key={x.paymentId} className={cn('border-b border-line/60', x.voided && 'text-muted line-through')}><td className="py-1.5">{fdate(x.paidOn)}</td><td>{x.method}{x.reference ? ` · ${x.reference}` : ''}</td><td className="text-fg-2">{x.invoiceNo}</td><td className="num text-right">{rs(x.amountPaise)}</td></tr>)}</tbody></table> : <p className="text-sm text-fg-2">No payments recorded.</p>}</div>
-          </div>) : <p className="text-sm text-fg-2">No invoices yet.</p>)}
+            {invoices.length ? <ul className="divide-y divide-line/70 rounded-xl border border-line">{invoices.map((i) => <li key={i.invoiceNo}><Link to={`/w/${ws.id}/invoices/${i.invoiceNo}`} className="flex items-center justify-between gap-3 px-3.5 py-2.5 hover:bg-surface-2"><span><span className="font-medium">{i.invoiceNo}</span> · {fdate(i.date)}<span className="block text-[13px] text-muted">{i.lines.map((l) => l.description).join(', ')}</span></span><span className="flex items-center gap-2"><span className="num text-[13px]">{rs(i.totalPaise)}</span><PaymentBadge status={i.paymentStatus} /></span></Link></li>)}</ul> : <p className="text-sm text-fg-2">No invoices yet.</p>}
+            <div>
+              <div className="mb-1.5 flex items-center justify-between gap-3"><span className="label">Payment history</span>{book && <Link to={`/w/${ws.id}/daily-payments?view=patient&patient=${encodeURIComponent(id)}`} className="card-link">All payments</Link>}</div>
+              {book ? (paidList.isLoading ? <SkeletonRows rows={2} /> : paidList.data?.rows.length ? (
+                <table className="w-full text-[13px]"><tbody>{[...paidList.data.rows].reverse().map((x) => <tr key={x.entryId} className={cn('border-b border-line/60', x.cancelled && 'text-muted line-through')}><td className="py-1.5">{fdate(x.date)}</td><td>{x.method}{x.doctor ? ` · ${x.doctor}` : ''}</td><td className="text-fg-2">{x.invoiceNo || 'No invoice'}</td><td className="num text-right">{rs(x.amountPaise)}</td></tr>)}</tbody></table>
+              ) : <p className="text-sm text-fg-2">No payments recorded.</p>)
+                : payments.length ? <table className="w-full text-[13px]"><tbody>{payments.map((x) => <tr key={x.paymentId} className={cn('border-b border-line/60', x.voided && 'text-muted line-through')}><td className="py-1.5">{fdate(x.paidOn)}</td><td>{x.method}{x.reference ? ` · ${x.reference}` : ''}</td><td className="text-fg-2">{x.invoiceNo}</td><td className="num text-right">{rs(x.amountPaise)}</td></tr>)}</tbody></table> : <p className="text-sm text-fg-2">No payments recorded.</p>}
+            </div>
+          </div>
+        )}
         {tab === 'visits' && (
           <div>
             <div className="mb-3 grid grid-cols-3 gap-2 text-[13px] sm:flex sm:flex-wrap sm:items-center"><span className="col-span-3 text-fg-2">Today ({fdate(today)}):</span>{(['Attended', 'Missed', 'Cancelled'] as const).map((s) => <Button key={s} size="sm" disabled={mark.isPending} onClick={() => mark.mutate(s)}>{s}</Button>)}</div>
