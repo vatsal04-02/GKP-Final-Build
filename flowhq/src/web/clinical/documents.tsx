@@ -103,49 +103,67 @@ export function PrescriptionDocument({ clinic, rx, patient, imageUrl }: { clinic
   );
 }
 
-// The invoice prints as the clinic's receipt-book slip: the top half of an A4 sheet, every field filled from the saved record.
+// The invoice prints as the clinic's receipt-book slip: a little under half an A4 sheet (so two fit on one page), every field filled from the saved record.
 // It says RECEIPT ("received with thanks") only when money was actually received; otherwise it is an INVOICE for the amount due.
-const Line = ({ k, v }: { k?: string; v: ReactNode }) => <div className="flex min-h-[8mm] items-end gap-2">{k && <span className="shrink-0">{k}</span>}<span className="min-w-0 flex-1 break-words border-b border-dotted border-black px-1 font-semibold">{v || '\u00a0'}</span></div>;
-export function InvoiceDocument({ clinic, inv, patient, printedBy }: { clinic: ClinicProfile; inv: Invoice; patient: Pick<Patient, 'name' | 'patientId'>; printedBy?: string }) {
+const Line = ({ k, v }: { k?: string; v: ReactNode }) => <div className="flex min-h-[7mm] items-start gap-2">{k && <span className="shrink-0 pt-[2mm]">{k}</span>}<span className="min-w-0 flex-1 break-words border-b border-dotted border-black px-1 pt-[2mm] font-semibold">{v || '\u00a0'}</span></div>;
+// What the bill is for, one entry per printed line. The invoice's note is part of the first line (there is no separate Note line):
+// "<note>, from <date> to <date>, <n> days × <rate>". Without a note the service name takes its place.
+export function onAccountOf(inv: Invoice): string[] {
+  const note = inv.notes.replace(/\s+/g, ' ').trim().replace(/[.,;]+$/, '');
+  const items = inv.lines.map((l, i) => (i === 0 && inv.sessionFrom
+    ? `${note || l.description}, from ${fdate(inv.sessionFrom)} to ${fdate(inv.sessionTo)}, ${l.qty} day${l.qty === 1 ? '' : 's'} × ${rs(l.unitPaise)}`
+    : `${i === 0 && note ? `${note}, ` : ''}${l.description} (${l.qty} × ${rs(l.unitPaise)})`));
+  if (inv.discountPaise > 0) items.push(`Less discount ${rs(inv.discountPaise)}`);
+  if (inv.taxPaise > 0) items.push(`${inv.taxLabel || 'Tax'} (${inv.taxRateBp / 100}%) ${rs(inv.taxPaise)}`);
+  return items;
+}
+type InvoiceProps = { clinic: ClinicProfile; inv: Invoice; patient: Pick<Patient, 'name' | 'patientId'>; printedBy?: string };
+// Two different invoices on one A4 sheet: the cutting line falls exactly at the middle of the paper (148.5mm less the 10mm print margin).
+export function InvoicePairDocument({ clinic, printedBy, slips }: { clinic: ClinicProfile; printedBy?: string; slips: Array<Pick<InvoiceProps, 'inv' | 'patient'>> }) {
+  return (
+    <div className="paper receipt">
+      {slips.map((s, i) => <div key={s.inv.invoiceNo} className={i === 0 ? 'keep min-h-[138.5mm] border-b border-dashed border-black/60 pb-3' : 'keep pt-[10mm]'}><InvoiceDocument clinic={clinic} printedBy={printedBy} {...s} bare /></div>)}
+    </div>
+  );
+}
+// bare: only the slip, for use inside a sheet that already has its own paper and cutting line
+export function InvoiceDocument({ clinic, inv, patient, printedBy, bare }: InvoiceProps & { bare?: boolean }) {
   const isVoid = inv.status === 'void';
   const received = !isVoid && inv.paidPaise > 0;
   const amount = received ? inv.paidPaise : inv.totalPaise;
   const words = amountInWords(amount);
   const live = inv.payments.filter((p) => !p.voided);
   const doctor = clinic.clinicians.find((c) => c.name.trim().toLowerCase() === inv.createdBy.trim().toLowerCase())?.name || '';
-  const items = inv.lines.map((l, i) => (i === 0 && inv.sessionFrom
-    ? `${l.description}, ${fdate(inv.sessionFrom)} to ${fdate(inv.sessionTo)}, ${l.qty} day${l.qty === 1 ? '' : 's'} × ${rs(l.unitPaise)}`
-    : `${l.description} (${l.qty} × ${rs(l.unitPaise)})`));
-  if (inv.discountPaise > 0) items.push(`Less discount ${rs(inv.discountPaise)}`);
-  if (inv.taxPaise > 0) items.push(`${inv.taxLabel || 'Tax'} (${inv.taxRateBp / 100}%) ${rs(inv.taxPaise)}`);
+  const items = onAccountOf(inv);
   return (
-    <article className="paper receipt relative text-[11pt]" aria-label={received ? 'Receipt' : 'Invoice'}>
-      <div className="flex min-h-[137mm] flex-col border-b border-dashed border-black/60 pb-3">
+    <article className={`${bare ? '' : 'paper receipt '}relative text-[10pt]`} aria-label={received ? 'Receipt' : 'Invoice'}>
+      <div className={`flex min-h-[118mm] flex-col${bare ? '' : ' border-b border-dashed border-black/60 pb-3'}`}>
         <header className="keep flex items-center justify-center gap-3 text-center">
-          <img src={`/brand/gkp-cross.png?v=${BRAND_V}`} alt="" className="h-[13mm] w-auto shrink-0" />
-          <h1 className="font-display text-[19pt] font-bold uppercase leading-none tracking-wide">{clinic.name}</h1>
+          <img src={`/brand/gkp-cross.png?v=${BRAND_V}`} alt="" className="h-[11mm] w-auto shrink-0" />
+          <h1 className="font-display text-[17pt] font-bold uppercase leading-none tracking-wide">{clinic.name}</h1>
         </header>
-        <div className="mt-1 text-center text-[9.5pt] font-semibold leading-snug">Address: {clinic.address}{clinic.phones.length > 0 && <><br />Mobile: {clinic.phones.join(', ')}</>}</div>
-        <div className="keep mt-2 text-center"><span className="inline-block rounded border-2 border-black px-4 py-0.5 text-[11.5pt] font-bold uppercase tracking-[0.2em]">{isVoid ? 'Void' : received ? 'Receipt' : 'Invoice'}</span></div>
+        <div className="mt-1 text-center text-[9pt] font-semibold leading-snug">Address: {clinic.address}{clinic.phones.length > 0 && <><br />Mobile: {clinic.phones.join(', ')}</>}</div>
+        <div className="keep mt-1.5 text-center"><span className="inline-block rounded border-2 border-black px-3 py-0.5 text-[10pt] font-bold uppercase tracking-[0.2em]">{isVoid ? 'Void' : received ? 'Receipt' : 'Invoice'}</span></div>
         <div className="mt-2 flex items-end justify-between gap-4"><span>{received ? 'Receipt' : 'Invoice'} No.: <b>{inv.invoiceNo}</b></span><span>Date: <b>{fdate(inv.date)}</b></span></div>
         <Line k={received ? 'Received with thanks from' : 'Amount due from'} v={`${patient.name} (${patient.patientId})`} />
         <Line k="Rupees (in words)" v={words?.replace(/ Rupees?(?= )/, '')} />
         <Line k="On account of" v={items[0]} />
         {items.slice(1).map((t, i) => <Line key={i} v={t} />)}
         {received && <Line k="Paid by" v={live.map((p) => `${p.method}${p.reference ? ` (${p.reference})` : ''} ${rs(p.amountPaise)} on ${fdate(p.paidOn)}`).join(', ')} />}
-        {inv.notes && <Line k="Note" v={inv.notes} />}
         {isVoid && <p className="mt-2 font-bold">This invoice has been voided{inv.voidReason ? `: ${inv.voidReason}` : ''}. It is not a valid receipt.</p>}
         <div className="keep mt-auto flex items-end justify-between gap-4 pt-4">
           <div>
-            <div className="inline-flex items-stretch border-2 border-black text-[13pt] font-bold"><span className="bg-black px-2 py-1 text-white [print-color-adjust:exact] [-webkit-print-color-adjust:exact]">Rs.</span><span className="num min-w-[34mm] px-3 py-1">{rs(amount).replace('₹', '')}</span></div>
-            {received && inv.balancePaise > 0 && <div className="mt-1 text-[10pt] font-semibold">Balance due: {rs(inv.balancePaise)} (bill total {rs(inv.totalPaise)})</div>}
+            {/* only when the whole bill is settled: a part payment never gets the stamp */}
+            {received && inv.paymentStatus === 'paid' && <div className="mb-[4mm] ml-[6mm]"><span aria-label="Paid in full" className="inline-block -rotate-[8deg] rounded-md border-[3px] border-double border-[#15803d] px-4 py-0.5 font-display text-[18pt] font-bold uppercase leading-tight tracking-[0.18em] text-[#15803d] [print-color-adjust:exact] [-webkit-print-color-adjust:exact]">Paid</span></div>}
+            <div className="inline-flex items-stretch border-2 border-black text-[12pt] font-bold"><span className="bg-black px-2 py-1 text-white [print-color-adjust:exact] [-webkit-print-color-adjust:exact]">Rs.</span><span className="num min-w-[34mm] px-3 py-1">{rs(amount).replace('₹', '')}</span></div>
+            {received && inv.balancePaise > 0 && <div className="mt-1 text-[9pt] font-semibold">Balance due: {rs(inv.balancePaise)} (bill total {rs(inv.totalPaise)})</div>}
           </div>
-          <div className="w-[74mm] max-w-full text-center text-[10pt]">
+          <div className="w-[74mm] max-w-full text-center text-[9pt]">
             <div className="font-bold uppercase">{clinic.name}</div>
             <div className="h-[11mm] border-b border-black" />
             <div className="mt-1">Authorised Signatory</div>
             {doctor && <div className="font-semibold">{doctor}</div>}
-            {printedBy && printedBy.trim().toLowerCase() !== doctor.toLowerCase() && <div className="text-[8.5pt]">Printed by: {printedBy}</div>}
+            {printedBy && printedBy.trim().toLowerCase() !== doctor.toLowerCase() && <div className="text-[8pt]">Printed by: {printedBy}</div>}
           </div>
         </div>
       </div>

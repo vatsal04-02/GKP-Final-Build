@@ -137,8 +137,10 @@ a, button, [role='tab'], summary, label { touch-action: manipulation; }
 /* Phone: the sheet shrinks to the screen instead of running off it (print is unaffected: A4 rules above and below) */
 @media screen and (max-width: 640px) { .paper { min-height: 0; padding: 5mm 4mm; } }
 @page { size: A4; margin: 10mm; }
-/* The receipt slip takes only the top half of the sheet, on screen and on paper */
+/* The receipt slip takes a little under half of the sheet, on screen and on paper */
 .paper.receipt { min-height: 0; }
+/* Invoices print on a page with no margin, so the browser has no room for its own date, title and web address; the white space is the sheet's own padding. */
+@page receipt { size: A4; margin: 0; }
 /* The patient register prints on A4 landscape (named page), one patient per line, headings repeated on every page, rows never split. */
 @page register { size: A4 landscape; margin: 8mm; }
 .register-print { page: register; color: #111; font-size: 7pt; line-height: 1.25; }
@@ -166,6 +168,7 @@ a, button, [role='tab'], summary, label { touch-action: manipulation; }
   html, body, #root { height: auto !important; overflow: visible !important; background: #fff !important; }
   body { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   .paper { width: auto; padding: 0; margin: 0; border: 0; box-shadow: none; }
+  .paper.receipt { page: receipt; padding: 10mm; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
   .no-print { display: none !important; }
   .keep { break-inside: avoid; page-break-inside: avoid; }
   * { animation: none !important; transition: none !important; }

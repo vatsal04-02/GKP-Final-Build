@@ -31,7 +31,7 @@ function List() {
   const book = has('daily_payments');
   const collectionsTo = book ? `/w/${ws.id}/daily-payments?view=month` : `/w/${ws.id}/invoices/collections`; const collectionsLabel = book ? 'Collections' : 'Monthly collections';
   return (
-    <Page title="Invoices & payments" subtitle={list.data ? `${list.data.length} invoice${list.data.length === 1 ? '' : 's'} · ${rs(due)} outstanding` : ' '} wide compactActions actions={<><Link to={collectionsTo} className="max-md:hidden"><Button variant="secondary">{collectionsLabel}</Button></Link><Link to={`/w/${ws.id}/invoices/new`}><AddButton label="New invoice" icon={<Plus className="h-4 w-4" />} /></Link></>}>
+    <Page title="Invoices & payments" subtitle={list.data ? `${list.data.length} invoice${list.data.length === 1 ? '' : 's'} · ${rs(due)} outstanding` : ' '} wide compactActions actions={<><Link to={collectionsTo} className="max-md:hidden"><Button variant="secondary">{collectionsLabel}</Button></Link><Link to={`/w/${ws.id}/print/invoices`} className="max-md:hidden"><Button variant="secondary" icon={<Printer className="h-4 w-4" />}>Print 2 on one page</Button></Link><Link to={`/w/${ws.id}/invoices/new`}><AddButton label="New invoice" icon={<Plus className="h-4 w-4" />} /></Link></>}>
       <Link to={collectionsTo} className="mb-3 block md:hidden"><Button variant="secondary" className="w-full">{collectionsLabel}</Button></Link>
       <div className="mb-3 flex flex-wrap items-center gap-2.5">
         <div className="w-full max-w-xs max-md:max-w-none"><Input icon={<Search className="h-4 w-4" />} placeholder="Search invoice no., patient or ID" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search invoices" /></div>
@@ -245,6 +245,7 @@ function Detail({ no }: { no: string }) {
     <Page title={`Invoice ${i.invoiceNo}`} subtitle={<span className="flex flex-wrap items-center gap-2"><PaymentBadge status={i.paymentStatus} /><span>{fdate(i.date)} ·{' '}<Link className="underline" to={`/w/${ws.id}/patients/${i.patientId}`}>{i.patientName || i.patientId}</Link></span></span>}
       actions={<><Link to={`/w/${ws.id}/invoices`} className="max-md:hidden"><Button variant="ghost">All invoices</Button></Link>
         <Button icon={<Printer className="h-4 w-4" />} onClick={() => nav(`/w/${ws.id}/print/invoice/${i.invoiceNo}?auto=1`)}>Print invoice</Button>
+        <Button onClick={() => nav(`/w/${ws.id}/print/invoices?a=${i.invoiceNo}`)}>Print 2 on one page</Button>
         {i.status === 'issued' && i.balancePaise > 0 && <Button className="max-md:order-first max-md:w-full" variant="primary" onClick={() => setPay(true)}>Record payment</Button>}</>}>
       <div className="grid gap-5 lg:grid-cols-[1fr_340px]">
         <Card className="overflow-hidden">
