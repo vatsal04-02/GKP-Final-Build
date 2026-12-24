@@ -14,6 +14,7 @@ const patient = { name: 'Asha Rao', patientId: 'GK-P-000001' };
 describe('On account of', () => {
   it('starts with the note, then the dates', () => expect(onAccountOf(inv())).toEqual(['Physiotherapy treatment for neck pain, from 02/12/2026 to 21/12/2026, 20 days × ₹500.00']));
   it('uses the service name when there is no note', () => expect(onAccountOf(inv({ notes: ' ' }))[0]).toBe('Physiotherapy, from 02/12/2026 to 21/12/2026, 20 days × ₹500.00'));
+  it('a single visit prints one date', () => expect(onAccountOf(inv({ sessionTo: '2026-12-02', notes: 'Home visit', lines: [{ lineNo: 1, description: 'Physiotherapy', qty: 1, unitPaise: 80000, totalPaise: 80000 }] }))[0]).toBe('Home visit, on 02/12/2026, 1 day × ₹800.00'));
   it('keeps the service and price when there are no dates', () => expect(onAccountOf(inv({ sessionFrom: null, sessionTo: null, notes: 'Home visit.\n' }))[0]).toBe('Home visit, Physiotherapy (20 × ₹500.00)'));
   it('keeps discount on its own line', () => expect(onAccountOf(inv({ discountPaise: 10000 }))[1]).toBe('Less discount ₹100.00'));
 });

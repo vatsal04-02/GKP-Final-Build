@@ -33,5 +33,15 @@ try {
   await p.setViewportSize({ width: 390, height: 844 }); await p.goto(`${W}/print/invoices`); await p.getByRole('region', { name: 'Top invoice' }).getByRole('button').first().waitFor();
   ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'the picker fits a phone'); await p.screenshot({ path: `${S}/pair-phone.png` });
   await p.setViewportSize({ width: 1280, height: 900 }); await p.goto(`${W}/invoices`); await p.getByRole('button', { name: 'Print 2 on one page' }).waitFor(); await p.waitForTimeout(500); await p.screenshot({ path: `${S}/pair-list.png` });
+  // the New invoice form: no Services section, the bill is days × per day cost, the wording comes from the notes
+  await p.goto(`${W}/invoices/new?patient=GK-P-000001`); await p.waitForSelector('text=GK-P-000001');
+  ok((await p.getByText('Add another service').count()) === 0 && (await p.getByLabel('Service description').count()) === 0, 'the form has no Services section');
+  await p.getByLabel(/^Doctor/).selectOption({ index: 1 }); const saveBtn = p.getByRole('button', { name: 'Save invoice' }).first(); await saveBtn.click();
+  ok(await p.getByText('Choose the start date').isVisible(), 'the dates are asked for'); await p.screenshot({ path: `${S}/new-invoice-errors.png`, fullPage: true });
+  await p.getByLabel('Session start date').fill('2026-12-20'); await p.getByLabel('Session end date').fill('2026-12-20'); await p.getByLabel(/^Per day cost/).fill('0'); await saveBtn.click();
+  ok(await p.getByText('total must be more than zero').isVisible(), 'a zero bill is refused');
+  await p.getByLabel(/^Per day cost/).fill('800'); await p.getByLabel(/^Notes/).fill('Home visit for back pain'); await p.screenshot({ path: `${S}/new-invoice.png`, fullPage: true });
+  await saveBtn.click(); await p.waitForURL(/invoices\/GK-\d{4}-\d{6}/); const no = p.url().split('/').pop();
+  await p.goto(`${W}/print/invoice/${no}`); await p.waitForSelector('article'); ok((await p.locator('article').innerText()).includes('Home visit for back pain, on 20/12/2026, 1 day × ₹800.00'), 'the saved bill prints the note and the date');
   ok(!errs.length, `no browser errors ${errs.join(' | ')}`);
 } catch (e) { ok(false, String(e)); await p.screenshot({ path: `${S}/pair-fail.png` }); } finally { await b.close(); }

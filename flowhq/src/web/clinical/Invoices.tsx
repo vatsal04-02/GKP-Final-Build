@@ -3,7 +3,7 @@
 import { useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Plus, Printer, Receipt, Search, Trash2 } from 'lucide-react';
+import { Plus, Printer, Receipt, Search } from 'lucide-react';
 import { daysInclusive, MAX_SESSION_DAYS, PAYMENT_METHODS, type Invoice, type InvoiceInput, type PaymentMethod, type PatientProfile } from '@core/clinical';
 import { computeTotals, parseRupees, type PaymentStatus } from '@core/money';
 import { api, ApiError, ws as wsPath } from '../lib/api';
@@ -63,9 +63,7 @@ function List() {
 }
 
 // ---------------------------------------------------------------- editor
-type Line = { id: number; description: string; qty: string; price: string };
-const emptyLine = (id: number): Line => ({ id, description: '', qty: '1', price: '' });
-
+// A bill is the treatment period billed by the day; anything else that should be printed is written in the notes. (Older invoices may have more service lines: they still show and print.)
 function Editor() {
   const { ws, me, has } = useWs(); const nav = useNavigate(); const qc = useQueryClient(); const toast = useToast(); const today = useToday(); const [sp] = useSearchParams();
   const clinic = useClinic(); const tax = clinic.data?.tax || null;
@@ -75,44 +73,31 @@ function Editor() {
   const preset = sp.get('patient');
   const presetQ = useQuery({ queryKey: ['patient', ws.id, preset], queryFn: () => api<PatientProfile>(wsPath(ws.id, `/patients/${preset}`)), enabled: !!preset });
   const [patient, setPatient] = useState<{ id: string; name: string } | null>(null);
-  const [date, setDate] = useState(today); const [lines, setLines] = useState<Line[]>([emptyLine(1)]); const nextId = useRef(2);
+  const [date, setDate] = useState(today);
   const [discount, setDiscount] = useState(''); const [applyTax, setApplyTax] = useState(false); const [notes, setNotes] = useState('');
   const [payNow, setPayNow] = useState(''); const [method, setMethod] = useState<PaymentMethod>('Cash'); const [ref, setRef] = useState('');
-  // treatment period billed by the day: it becomes the first line of the invoice
+  // treatment period billed by the day: the one line of the invoice
   const [from, setFrom] = useState(''); const [to, setTo] = useState(''); const [perDay, setPerDay] = useState('');
   const [typedDays, setTypedDays] = useState<string | null>(null);   // null: follow the two dates
   const span = from && to ? daysInclusive(from, to) : 0;
   const days = typedDays ?? (span ? String(span) : '');
-  const sessionOn = !!(from || to || perDay.trim());
   const visitsQ = useQuery({ queryKey: ['patient', ws.id, patient?.id], queryFn: () => api<PatientProfile>(wsPath(ws.id, `/patients/${patient!.id}`)), enabled: !!patient && span > 0 });
   const attended = span && visitsQ.data ? new Set(visitsQ.data.visits.filter((v) => v.status === 'Attended' && v.date >= from && v.date <= to).map((v) => v.date)).size : 0;
   const [errs, setErrs] = useState<Record<string, string>>({}); const [formErr, setFormErr] = useState('');
   const key = useRef(newKey());                       // one key per form: sending the same form twice can only ever make one invoice
   if (preset && presetQ.data && !patient) setPatient({ id: presetQ.data.patient.patientId, name: presetQ.data.patient.name });
-  const dirty = sessionOn || lines.some((l) => l.description || l.price) || !!discount || !!notes || !!payNow;
+  const dirty = !!(from || to || perDay.trim()) || !!discount || !!notes || !!payNow;
   useUnsavedGuard(dirty);
 
   // live preview, from the same function the server uses
   const calc = useMemo(() => {
     const e: Record<string, string> = {}; const ok: Array<{ description: string; qty: number; unitPaise: number }> = [];
-    if (sessionOn) {
-      if (!from) e.sFrom = 'Choose the start date';
-      if (!to) e.sTo = 'Choose the end date'; else if (from && !span) e.sTo = 'Before the start date'; else if (span > MAX_SESSION_DAYS) e.sTo = 'More than a year after the start';
-      const n = /^\d{1,4}$/.test(days) ? Number(days) : NaN; const price = perDay.trim() === '' ? null : parseRupees(perDay);
-      if (!(n >= 1)) e.sDays = 'Whole number, 1 or more'; else if (span && n > span) e.sDays = `The dates cover only ${span} day${span === 1 ? '' : 's'}`;
-      if (price === null) e.sPrice = 'Enter an amount like 600 or 600.50';
-      if (n >= 1 && price !== null) ok.push({ description: 'Physiotherapy', qty: n, unitPaise: price });
-    }
-    lines.forEach((l, i) => {
-      const empty = !l.description.trim() && !l.price.trim() && (l.qty === '1' || !l.qty);
-      if (empty && (lines.length > 1 || sessionOn)) return;
-      const qty = /^\d{1,4}$/.test(l.qty) ? Number(l.qty) : NaN; const price = l.price.trim() === '' ? NaN : parseRupees(l.price);
-      if (!l.description.trim()) e[`d${l.id}`] = 'Describe the service';
-      if (!(qty >= 1)) e[`q${l.id}`] = 'Whole number, 1 or more';
-      if (price === null || Number.isNaN(price)) e[`p${l.id}`] = 'Enter an amount like 600 or 600.50';
-      if (l.description.trim() && qty >= 1 && price !== null && !Number.isNaN(price)) ok.push({ description: l.description.trim(), qty, unitPaise: price });
-      void i;
-    });
+    if (!from) e.sFrom = 'Choose the start date';
+    if (!to) e.sTo = 'Choose the end date'; else if (from && !span) e.sTo = 'Before the start date'; else if (span > MAX_SESSION_DAYS) e.sTo = 'More than a year after the start';
+    const n = /^\d{1,4}$/.test(days) ? Number(days) : NaN; const price = perDay.trim() === '' ? null : parseRupees(perDay);
+    if (!(n >= 1)) e.sDays = 'Whole number, 1 or more'; else if (span && n > span) e.sDays = `The dates cover only ${span} day${span === 1 ? '' : 's'}`;
+    if (price === null) e.sPrice = 'Enter an amount like 600 or 600.50';
+    if (n >= 1 && price !== null) ok.push({ description: 'Physiotherapy', qty: n, unitPaise: price });
     const d = discount.trim() === '' ? 0 : parseRupees(discount);
     if (d === null) e.discount = 'Enter an amount like 100 or 100.50';
     const rate = applyTax && tax ? Math.round(tax.ratePercent * 100) : 0;
@@ -120,13 +105,13 @@ function Editor() {
     if (d !== null && d > t.subtotalPaise) e.discount = 'Discount cannot be more than the subtotal';
     const pay = payNow.trim() === '' ? 0 : parseRupees(payNow);
     if (pay === null) e.pay = 'Enter an amount like 500 or 500.50'; else if (pay > t.totalPaise) e.pay = 'More than the invoice total';
-    if (t.subtotalPaise <= 0 && !Object.keys(e).length) e.lines = 'The invoice total must be more than zero';
-    return { e, t, d: d ?? 0, pay: pay ?? 0, valid: ok.length, rows: lines.length };
-  }, [lines, discount, applyTax, tax, payNow, sessionOn, from, to, span, days, perDay]);
+    if (t.subtotalPaise <= 0 && !Object.keys(e).length) e.sPrice = 'The invoice total must be more than zero';
+    return { e, t, d: d ?? 0, pay: pay ?? 0 };
+  }, [discount, applyTax, tax, payNow, from, to, span, days, perDay]);
 
   const save = useMutation({
     mutationFn: () => {
-      const body: InvoiceInput = { ...(sessionOn ? { sessionFrom: from, sessionTo: to } : {}), patientId: patient!.id, date, lines: calc.t.lines.map((l) => ({ description: l.description, qty: l.qty, unitPaise: l.unitPaise })), discountPaise: calc.d, applyTax: applyTax && !!tax, notes, ...(pickDoctor ? { doctor } : {}), idemKey: key.current,
+      const body: InvoiceInput = { sessionFrom: from, sessionTo: to, patientId: patient!.id, date, lines: calc.t.lines.map((l) => ({ description: l.description, qty: l.qty, unitPaise: l.unitPaise })), discountPaise: calc.d, applyTax: applyTax && !!tax, notes, ...(pickDoctor ? { doctor } : {}), idemKey: key.current,
         ...(calc.pay > 0 ? { payment: { amountPaise: calc.pay, method, reference: ref, paidOn: today } } : {}) };
       return api<{ invoice: Invoice; duplicate: boolean; paymentError?: string }>(wsPath(ws.id, '/invoices'), { method: 'POST', body });
     },
@@ -144,7 +129,6 @@ function Editor() {
     if (Object.keys(calc.e).length) { setErrs(calc.e); setFormErr('Please fix the highlighted fields'); return; }
     setErrs({}); save.mutate();
   };
-  const setLine = (id: number, p: Partial<Line>) => setLines((l) => l.map((x) => (x.id === id ? { ...x, ...p } : x)));
   const shown = (k: string) => errs[k];
 
   return (
@@ -160,12 +144,12 @@ function Editor() {
           )}
           <div className="mt-5">
             <div className="label mb-0.5">Physiotherapy sessions</div>
-            <p className="mb-2 text-[13px] text-muted">Optional. Fill these to bill a treatment period by the day.</p>
+            <p className="mb-2 text-[13px] text-muted">The bill is the number of days × the per day cost. For a single visit, choose the same date twice.</p>
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-[1fr_1fr_90px_130px]">
-              <Field label="Start date" error={shown('sFrom')}><Input type="date" value={from} onChange={(e) => { setFrom(e.target.value); setTypedDays(null); }} aria-label="Session start date" /></Field>
-              <Field label="End date" error={shown('sTo')}><Input type="date" value={to} min={from || undefined} onChange={(e) => { setTo(e.target.value); setTypedDays(null); }} aria-label="Session end date" /></Field>
-              <Field label="Days" error={shown('sDays')}><Input value={days} onChange={(e) => setTypedDays(e.target.value)} inputMode="numeric" /></Field>
-              <Field label="Per day cost (₹)" error={shown('sPrice')}><Input value={perDay} onChange={(e) => setPerDay(e.target.value)} inputMode="decimal" placeholder="0.00" /></Field>
+              <Field label="Start date" required error={shown('sFrom')}><Input type="date" value={from} onChange={(e) => { setFrom(e.target.value); setTypedDays(null); }} aria-label="Session start date" /></Field>
+              <Field label="End date" required error={shown('sTo')}><Input type="date" value={to} min={from || undefined} onChange={(e) => { setTo(e.target.value); setTypedDays(null); }} aria-label="Session end date" /></Field>
+              <Field label="Days" required error={shown('sDays')}><Input value={days} onChange={(e) => setTypedDays(e.target.value)} inputMode="numeric" /></Field>
+              <Field label="Per day cost (₹)" required error={shown('sPrice')}><Input value={perDay} onChange={(e) => setPerDay(e.target.value)} inputMode="decimal" placeholder="0.00" /></Field>
             </div>
             {span > 0 && patient && (
               <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px] text-fg-2">
@@ -175,30 +159,10 @@ function Editor() {
               </div>
             )}
           </div>
-          <div className="mt-5">
-            <div className="label mb-1.5">{sessionOn ? 'Other services (optional)' : 'Services'}</div>
-            <div className="hidden grid-cols-[1fr_72px_120px_110px_32px] gap-2 px-0.5 pb-1 text-[13px] font-medium text-muted sm:grid"><span>Description</span><span>Qty</span><span>Unit price (₹)</span><span className="text-right">Amount</span><span /></div>
-            <div className="space-y-2">
-              {lines.map((l) => {
-                const qty = Number(l.qty); const price = parseRupees(l.price); const amt = qty >= 1 && price !== null ? qty * price : null;
-                return (
-                  <div key={l.id} className="grid grid-cols-[4.5rem_minmax(0,1fr)_auto] items-start gap-2 max-sm:rounded-xl max-sm:border max-sm:border-line max-sm:bg-surface-2/50 max-sm:p-2.5 sm:grid-cols-[1fr_72px_120px_110px_32px]">
-                    <div className="col-span-3 sm:col-span-1"><Input value={l.description} onChange={(e) => setLine(l.id, { description: e.target.value })} placeholder="e.g. Physiotherapy session" maxLength={200} aria-label="Service description" aria-invalid={!!shown(`d${l.id}`)} />{shown(`d${l.id}`) && <span className="text-[12px] text-bad">{shown(`d${l.id}`)}</span>}</div>
-                    <div><Input value={l.qty} onChange={(e) => setLine(l.id, { qty: e.target.value })} inputMode="numeric" aria-label="Quantity or sessions" aria-invalid={!!shown(`q${l.id}`)} />{shown(`q${l.id}`) && <span className="text-[12px] text-bad">{shown(`q${l.id}`)}</span>}</div>
-                    <div><Input value={l.price} onChange={(e) => setLine(l.id, { price: e.target.value })} inputMode="decimal" placeholder="0.00" aria-label="Unit price in rupees" aria-invalid={!!shown(`p${l.id}`)} />{shown(`p${l.id}`) && <span className="text-[12px] text-bad">{shown(`p${l.id}`)}</span>}</div>
-                    <div className="contents max-sm:flex max-sm:items-center max-sm:gap-1"><div className="num flex h-9 min-w-[4.5rem] items-center justify-end text-sm">{amt === null ? '—' : rs(amt)}</div>
-                    <Button variant="ghost" size="sm" disabled={lines.length === 1} aria-label="Remove this service" onClick={() => setLines((x) => x.filter((y) => y.id !== l.id))}><Trash2 className="h-4 w-4" /></Button></div>
-                  </div>
-                );
-              })}
-            </div>
-            {shown('lines') && <p className="mt-1 text-[13px] text-bad">{shown('lines')}</p>}
-            <Button variant="ghost" size="sm" className="mt-2" icon={<Plus className="h-4 w-4" />} disabled={lines.length >= (sessionOn ? 29 : 30)} onClick={() => setLines((x) => [...x, emptyLine(nextId.current++)])}>Add another service</Button>
-          </div>
           <div className="mt-5 grid gap-3.5 sm:grid-cols-2">
             <Field label="Discount (₹)" error={shown('discount')}><Input value={discount} onChange={(e) => setDiscount(e.target.value)} inputMode="decimal" placeholder="0.00" /></Field>
             {tax ? <label className="flex items-end gap-2 pb-2 text-sm"><input type="checkbox" checked={applyTax} onChange={(e) => setApplyTax(e.target.checked)} className="h-4 w-4 accent-[rgb(var(--blue))]" /> Add {tax.label} ({tax.ratePercent}%)</label> : <p className="self-end pb-2 text-[13px] text-muted">No tax is configured for this clinic, so none is added.</p>}
-            <Field label="Notes (printed on the invoice)" className="sm:col-span-2"><Textarea value={notes} onChange={(e) => setNotes(e.target.value)} rows={2} maxLength={1000} /></Field>
+            <Field label="Notes (printed on the invoice)" className="sm:col-span-2"><Textarea value={notes} onChange={(e) => setNotes(e.target.value)} rows={3} maxLength={1000} placeholder="e.g. Physiotherapy treatment for neck pain" /></Field>
           </div>
         </Card>
         <div className="space-y-4">

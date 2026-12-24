@@ -107,11 +107,11 @@ export function PrescriptionDocument({ clinic, rx, patient, imageUrl }: { clinic
 // It says RECEIPT ("received with thanks") only when money was actually received; otherwise it is an INVOICE for the amount due.
 const Line = ({ k, v }: { k?: string; v: ReactNode }) => <div className="flex min-h-[7mm] items-start gap-2">{k && <span className="shrink-0 pt-[2mm]">{k}</span>}<span className="min-w-0 flex-1 break-words border-b border-dotted border-black px-1 pt-[2mm] font-semibold">{v || '\u00a0'}</span></div>;
 // What the bill is for, one entry per printed line. The invoice's note is part of the first line (there is no separate Note line):
-// "<note>, from <date> to <date>, <n> days × <rate>". Without a note the service name takes its place.
+// "<note>, from <date> to <date>, <n> days × <rate>" (a single day prints "on <date>"). Without a note the service name takes its place.
 export function onAccountOf(inv: Invoice): string[] {
   const note = inv.notes.replace(/\s+/g, ' ').trim().replace(/[.,;]+$/, '');
   const items = inv.lines.map((l, i) => (i === 0 && inv.sessionFrom
-    ? `${note || l.description}, from ${fdate(inv.sessionFrom)} to ${fdate(inv.sessionTo)}, ${l.qty} day${l.qty === 1 ? '' : 's'} × ${rs(l.unitPaise)}`
+    ? `${note || l.description}, ${inv.sessionFrom === inv.sessionTo ? `on ${fdate(inv.sessionFrom)}` : `from ${fdate(inv.sessionFrom)} to ${fdate(inv.sessionTo)}`}, ${l.qty} day${l.qty === 1 ? '' : 's'} × ${rs(l.unitPaise)}`
     : `${i === 0 && note ? `${note}, ` : ''}${l.description} (${l.qty} × ${rs(l.unitPaise)})`));
   if (inv.discountPaise > 0) items.push(`Less discount ${rs(inv.discountPaise)}`);
   if (inv.taxPaise > 0) items.push(`${inv.taxLabel || 'Tax'} (${inv.taxRateBp / 100}%) ${rs(inv.taxPaise)}`);
@@ -154,7 +154,7 @@ export function InvoiceDocument({ clinic, inv, patient, printedBy, bare }: Invoi
         <div className="keep mt-auto flex items-end justify-between gap-4 pt-4">
           <div>
             {/* only when the whole bill is settled: a part payment never gets the stamp */}
-            {received && inv.paymentStatus === 'paid' && <div className="mb-[4mm] ml-[6mm]"><span aria-label="Paid in full" className="inline-block -rotate-[8deg] rounded-md border-[3px] border-double border-[#15803d] px-4 py-0.5 font-display text-[18pt] font-bold uppercase leading-tight tracking-[0.18em] text-[#15803d] [print-color-adjust:exact] [-webkit-print-color-adjust:exact]">Paid</span></div>}
+            {received && inv.paymentStatus === 'paid' && <div className="mb-[4mm] ml-[6mm]"><span aria-label="Paid in full" className="inline-block -rotate-[8deg] rounded-md border-[3px] border-double border-[#1e3a8a] px-4 py-0.5 font-display text-[18pt] font-bold uppercase leading-tight tracking-[0.18em] text-[#1e3a8a] [print-color-adjust:exact] [-webkit-print-color-adjust:exact]">Paid</span></div>}
             <div className="inline-flex items-stretch border-2 border-black text-[12pt] font-bold"><span className="bg-black px-2 py-1 text-white [print-color-adjust:exact] [-webkit-print-color-adjust:exact]">Rs.</span><span className="num min-w-[34mm] px-3 py-1">{rs(amount).replace('₹', '')}</span></div>
             {received && inv.balancePaise > 0 && <div className="mt-1 text-[9pt] font-semibold">Balance due: {rs(inv.balancePaise)} (bill total {rs(inv.totalPaise)})</div>}
           </div>
